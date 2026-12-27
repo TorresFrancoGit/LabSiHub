@@ -1,0 +1,90 @@
+import type { EquipmentCategory, FluidType, PortKind } from '../types/scene';
+
+export const es = {
+  app: {
+    name: 'LabSiHub',
+    subtitle: 'Simulador de Montajes de Laboratorio y Operaciones Unitarias',
+    defaultProjectName: 'Montaje sin título',
+  },
+  categories: {
+    glassware: 'Vidriería básica y volumétrica',
+    distillation: 'Destilación, síntesis y extracción',
+    separation: 'Filtración, cromatografía y trampas',
+    support: 'Soportes, calor y suministros',
+    measurement: 'Medición, analítica y seguridad',
+    process: 'Operaciones unitarias (ISO 10628)',
+    custom: 'Mis piezas',
+  } satisfies Record<EquipmentCategory, string>,
+  categoryShort: {
+    glassware: 'Vidriería',
+    distillation: 'Síntesis',
+    separation: 'Separación',
+    support: 'Soportes',
+    measurement: 'Analítica',
+    process: 'Procesos',
+    custom: 'Propias',
+  } satisfies Record<EquipmentCategory, string>,
+  tools: {
+    select: 'Seleccionar (V)',
+    pan: 'Desplazar lienzo (H / Espacio)',
+    connect: 'Conectar manguera / tubería (C)',
+    text: 'Texto / Etiqueta (T)',
+    arrow: 'Flecha de anotación (A)',
+    line: 'Línea (L)',
+    rect: 'Rectángulo (R)',
+    ellipse: 'Elipse (O)',
+    zone: 'Zona / Etapa de proceso (Z)',
+  },
+  fluids: {
+    'water-cold': { label: 'Agua fría (refrigerante)', color: '#0284c7' },
+    'water-hot': { label: 'Agua tibia / salida', color: '#f97316' },
+    vapor: { label: 'Vapor', color: '#8b5cf6' },
+    condensate: { label: 'Condensado / destilado', color: '#06b6d4' },
+    vacuum: { label: 'Vacío', color: '#475569' },
+    process: { label: 'Corriente de proceso', color: '#0d9488' },
+    gas: { label: 'Gas / atmósfera inerte', color: '#eab308' },
+    generic: { label: 'Conexión genérica', color: '#334155' },
+  } satisfies Record<FluidType, { label: string; color: string }>,
+  ports: {
+    'ground-joint-male': 'Esmerilado macho',
+    'ground-joint-female': 'Esmerilado hembra',
+    'hose-barb': 'Oliva / manguera',
+    'process-in': 'Entrada de proceso',
+    'process-out': 'Salida de proceso',
+    'process-bi': 'Conexión de proceso',
+    probe: 'Puerto de sonda / termómetro',
+    clamp: 'Sujeción / pinza',
+  } satisfies Record<PortKind, string>,
+  actions: {
+    undo: 'Deshacer',
+    redo: 'Rehacer',
+    delete: 'Eliminar',
+    duplicate: 'Duplicar',
+    group: 'Agrupar',
+    ungroup: 'Desagrupar',
+    saveAsCustom: 'Guardar como pieza propia',
+    export: 'Exportar',
+    bom: 'Materiales',
+    templates: 'Plantillas',
+    validate: 'Validar montaje',
+    animateFlow: 'Flujo animado',
+    showPorts: 'Mostrar puertos',
+    snapGrid: 'Ajustar a grilla',
+    fitView: 'Encuadrar todo',
+    clearCanvas: 'Limpiar lienzo',
+    newCustomPiece: 'Crear pieza personalizada',
+    importProject: 'Abrir .labsihub.json',
+    saveProject: 'Guardar proyecto',
+  },
+  validation: {
+    okTitle: 'Montaje sin observaciones',
+    okDescription:
+      'No se detectaron conflictos de acoples, normas de esmerilado, flujo ni alertas de seguridad en el circuito actual.',
+    emptyTitle: 'Lienzo vacío',
+    emptyDescription:
+      'Agregá equipos desde el catálogo o cargá una plantilla para analizar conexiones y flujos.',
+  },
+} as const;
+
+export type LocaleDict = typeof es;
+export const dict: LocaleDict = es;

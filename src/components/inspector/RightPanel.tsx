@@ -1,0 +1,878 @@
+import React, { useMemo } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowDownToLine,
+  ArrowUpToLine,
+  CheckCircle2,
+  Copy,
+  FlipHorizontal2,
+  Group,
+  Info,
+  RotateCcw,
+  RotateCw,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Ungroup,
+  Wrench,
+  X,
+} from 'lucide-react';
+import { getCatalogDef } from '../../catalog/registry';
+import { es } from '../../i18n/es';
+import { useCanvasStore } from '../../store/useCanvasStore';
+import type {
+  FluidType,
+  ParamSchemaField,
+  RouteStyle,
+  ValidationIssue,
+} from '../../types/scene';
+
+interface RightPanelProps {
+  activeTab: 'inspector' | 'validation' | null;
+  onChangeTab: (tab: 'inspector' | 'validation' | null) => void;
+  issues: ValidationIssue[];
+  onFocusIssue: (issue: ValidationIssue) => void;
+  onEditIssueTarget: (issue: ValidationIssue) => void;
+  onSaveSelectionAsCustom: () => void;
+}
+
+const LIQUID_SWATCHES = [
+  '#38bdf8',
+  '#0284c7',
+  '#06b6d4',
+  '#14b8a6',
+  '#22c55e',
+  '#eab308',
+  '#f97316',
+  '#ef4444',
+  '#ec4899',
+  '#a855f7',
+  '#e2e8f0',
+];
+
+const FLUID_KEYS: FluidType[] = [
+  'water-cold',
+  'water-hot',
+  'vapor',
+  'condensate',
+  'vacuum',
+  'process',
+  'gas',
+  'generic',
+];
+
+export const RightPanel: React.FC<RightPanelProps> = ({
+  activeTab,
+  onChangeTab,
+  issues,
+  onFocusIssue,
+  onEditIssueTarget,
+  onSaveSelectionAsCustom,
+}) => {
+  const nodes = useCanvasStore((s) => s.nodes);
+  const connections = useCanvasStore((s) => s.connections);
+  const annotations = useCanvasStore((s) => s.annotations);
+  const customEquipment = useCanvasStore((s) => s.customEquipment);
+
+  const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
+  const selectedConnectionIds = useCanvasStore((s) => s.selectedConnectionIds);
+  const selectedAnnotationIds = useCanvasStore((s) => s.selectedAnnotationIds);
+
+  const pushHistory = useCanvasStore((s) => s.pushHistory);
+  const updateNode = useCanvasStore((s) => s.updateNode);
+  const updateNodeParams = useCanvasStore((s) => s.updateNodeParams);
+  const updateConnection = useCanvasStore((s) => s.updateConnection);
+  const updateAnnotation = useCanvasStore((s) => s.updateAnnotation);
+
+  const rotateSelected = useCanvasStore((s) => s.rotateSelected);
+  const flipSelectedX = useCanvasStore((s) => s.flipSelectedX);
+  const reorderSelected = useCanvasStore((s) => s.reorderSelected);
+  const duplicateSelected = useCanvasStore((s) => s.duplicateSelected);
+  const deleteSelected = useCanvasStore((s) => s.deleteSelected);
+  const groupSelected = useCanvasStore((s) => s.groupSelected);
+  const ungroupSelected = useCanvasStore((s) => s.ungroupSelected);
+
+  const customMap = useMemo(
+    () => Object.fromEntries(customEquipment.map((c) => [c.id, c])),
+    [customEquipment],
+  );
+
+  const totalSelected =
+    selectedNodeIds.length + selectedConnectionIds.length + selectedAnnotationIds.length;
+
+  const effectiveTab: 'inspector' | 'validation' | null =
+    activeTab === 'validation'
+      ? 'validation'
+      : totalSelected > 0
+        ? 'inspector'
+        : activeTab === 'inspector'
+          ? 'inspector'
+          : null;
+
+  if (!effectiveTab) return null;
+
+  const errors = issues.filter((i) => i.severity === 'error');
+  const warnings = issues.filter((i) => i.severity === 'warning');
+  const infos = issues.filter((i) => i.severity === 'info');
+
+  const renderHeaderTabs = () => (
+    <div className="flex items-center justify-between gap-1 border-b border-slate-100 bg-slate-50/70 p-1.5">
+      <div className="grid flex-1 grid-cols-2 gap-1">
+        <button
+          type="button"
+          onClick={() => onChangeTab('inspector')}
+          className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition ${
+            effectiveTab === 'inspector'
+              ? 'bg-white text-sky-700 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          Propiedades
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeTab('validation')}
+          className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition ${
+            effectiveTab === 'validation'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <span>Validación</span>
+          {issues.length > 0 && (
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                errors.length > 0
+                  ? 'bg-red-100 text-red-700'
+                  : warnings.length > 0
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-sky-100 text-sky-700'
+              }`}
+            >
+              {issues.length}
+            </span>
+          )}
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={() => onChangeTab(null)}
+        title="Cerrar panel"
+        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+
+  // Validation Drawer View
+  if (effectiveTab === 'validation') {
+    return (
+      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-80 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur">
+        {renderHeaderTabs()}
+        <div className="border-b border-slate-100 px-3.5 py-2">
+          <p className="text-[11px] font-medium text-slate-500">
+            {errors.length} error(es) · {warnings.length} advertencia(s) · {infos.length} tip(s)
+          </p>
+        </div>
+
+        <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+          {nodes.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center">
+              <p className="text-xs font-semibold text-slate-700">
+                {es.validation.emptyTitle}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {es.validation.emptyDescription}
+              </p>
+            </div>
+          ) : issues.length === 0 ? (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-center">
+              <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-600" />
+              <p className="mt-2 text-xs font-bold text-emerald-900">
+                {es.validation.okTitle}
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-emerald-800/85">
+                {es.validation.okDescription}
+              </p>
+            </div>
+          ) : (
+            issues.map((issue) => {
+              const style =
+                issue.severity === 'error'
+                  ? 'border-red-200 bg-red-50/70'
+                  : issue.severity === 'warning'
+                    ? 'border-amber-200 bg-amber-50/70'
+                    : 'border-sky-200 bg-sky-50/70';
+              const Icon =
+                issue.severity === 'error'
+                  ? AlertCircle
+                  : issue.severity === 'warning'
+                    ? AlertTriangle
+                    : Info;
+              const iconColor =
+                issue.severity === 'error'
+                  ? 'text-red-600'
+                  : issue.severity === 'warning'
+                    ? 'text-amber-600'
+                    : 'text-sky-600';
+
+              return (
+                <div
+                  key={issue.id}
+                  onClick={() => onFocusIssue(issue)}
+                  className={`cursor-pointer rounded-xl border p-3 transition hover:shadow-xs ${style}`}
+                >
+                  <div className="flex items-start gap-2">
+                    <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-slate-900">{issue.title}</p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-700">
+                        {issue.message}
+                      </p>
+                      {issue.tip && (
+                        <p className="mt-1.5 rounded-lg bg-white/85 px-2 py-1.5 text-[11px] leading-relaxed text-slate-600">
+                          <span className="font-semibold text-slate-800">Sugerencia: </span>
+                          {issue.tip}
+                        </p>
+                      )}
+                      {(issue.nodeIds.length > 0 || issue.connectionIds.length > 0) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditIssueTarget(issue);
+                          }}
+                          className="mt-2 inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-700 shadow-2xs ring-1 ring-slate-200 transition hover:bg-sky-50"
+                        >
+                          <Wrench className="h-3 w-3" />
+                          Seleccionar y editar →
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </aside>
+    );
+  }
+
+  // Empty Inspector state (when opened manually with nothing selected)
+  if (totalSelected === 0) {
+    return (
+      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur">
+        {renderHeaderTabs()}
+        <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+          <SlidersHorizontal className="h-7 w-7 text-slate-300" />
+          <p className="mt-2 text-xs font-semibold text-slate-700">Nada seleccionado</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+            Hacé clic sobre un equipo, manguera o anotación en el lienzo para ajustar sus parámetros.
+          </p>
+        </div>
+      </aside>
+    );
+  }
+
+  // Single Equipment Node Inspector
+  if (
+    selectedNodeIds.length === 1 &&
+    selectedConnectionIds.length === 0 &&
+    selectedAnnotationIds.length === 0
+  ) {
+    const node = nodes.find((n) => n.id === selectedNodeIds[0]);
+    if (!node) return null;
+    const def = node.type.startsWith('custom:') ? undefined : getCatalogDef(node.type);
+    const customDef = node.type.startsWith('custom:')
+      ? customMap[node.type.slice('custom:'.length)]
+      : undefined;
+
+    const renderField = (field: ParamSchemaField) => {
+      if (field.showWhen && !field.showWhen(node.params)) return null;
+      const val = node.params[field.key];
+
+      if (field.control === 'select') {
+        return (
+          <div key={field.key} className="space-y-1">
+            <label className="block text-[11px] font-medium text-slate-600">
+              {field.label}
+            </label>
+            <select
+              value={String(val ?? '')}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const matched = field.options?.find((o) => String(o.value) === raw);
+                updateNodeParams(node.id, {
+                  [field.key]: matched ? matched.value : raw,
+                });
+              }}
+              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-sky-400 focus:outline-none"
+            >
+              {field.options?.map((opt) => (
+                <option key={String(opt.value)} value={String(opt.value)}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        );
+      }
+
+      if (field.control === 'range') {
+        const num = typeof val === 'number' ? val : field.min ?? 0;
+        return (
+          <div key={field.key} className="space-y-1">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-medium text-slate-600">{field.label}</label>
+              <span className="font-mono text-[11px] font-semibold text-sky-700">
+                {num}
+                {field.unit ?? ''}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={field.min ?? 0}
+              max={field.max ?? 100}
+              step={field.step ?? 1}
+              value={num}
+              onPointerDown={() => pushHistory()}
+              onChange={(e) =>
+                updateNodeParams(node.id, { [field.key]: Number(e.target.value) }, false)
+              }
+              className="h-1.5 w-full cursor-pointer accent-sky-600"
+            />
+          </div>
+        );
+      }
+
+      if (field.control === 'toggle') {
+        const checked = Boolean(val);
+        return (
+          <label
+            key={field.key}
+            className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-1.5"
+          >
+            <span className="text-[11px] font-medium text-slate-700">{field.label}</span>
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={(e) => updateNodeParams(node.id, { [field.key]: e.target.checked })}
+              className="h-4 w-4 accent-sky-600"
+            />
+          </label>
+        );
+      }
+
+      if (field.control === 'color') {
+        const current = typeof val === 'string' ? val : '#38bdf8';
+        return (
+          <div key={field.key} className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-medium text-slate-600">{field.label}</label>
+              <input
+                type="color"
+                value={current}
+                onChange={(e) => updateNodeParams(node.id, { [field.key]: e.target.value })}
+                className="h-5 w-8 cursor-pointer rounded border border-slate-200 bg-transparent p-0"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {LIQUID_SWATCHES.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => updateNodeParams(node.id, { [field.key]: hex })}
+                  className={`h-4 w-4 rounded-full border transition ${
+                    current === hex
+                      ? 'scale-110 border-slate-900 ring-2 ring-sky-300'
+                      : 'border-slate-300'
+                  }`}
+                  style={{ backgroundColor: hex }}
+                  title={hex}
+                />
+              ))}
+            </div>
+          </div>
+        );
+      }
+
+      if (field.control === 'number') {
+        return (
+          <div key={field.key} className="space-y-1">
+            <label className="block text-[11px] font-medium text-slate-600">
+              {field.label}
+            </label>
+            <input
+              type="number"
+              min={field.min}
+              max={field.max}
+              step={field.step ?? 1}
+              value={typeof val === 'number' ? val : 0}
+              onChange={(e) => updateNodeParams(node.id, { [field.key]: Number(e.target.value) })}
+              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-sky-400 focus:outline-none"
+            />
+          </div>
+        );
+      }
+
+      return (
+        <div key={field.key} className="space-y-1">
+          <label className="block text-[11px] font-medium text-slate-600">{field.label}</label>
+          <input
+            type="text"
+            value={typeof val === 'string' ? val : ''}
+            placeholder="Ej. Etanol, HCl 0,1 M..."
+            onChange={(e) => updateNodeParams(node.id, { [field.key]: e.target.value })}
+            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-sky-400 focus:outline-none"
+          />
+        </div>
+      );
+    };
+
+    return (
+      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur">
+        {renderHeaderTabs()}
+        <div className="border-b border-slate-100 px-3.5 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600">
+            {def ? es.categories[def.category] : es.categories.custom}
+          </p>
+          <h2 className="truncate text-xs font-bold text-slate-900">
+            {def?.name ?? customDef?.name ?? node.type}
+          </h2>
+        </div>
+
+        <div className="flex-1 space-y-4 overflow-y-auto p-3.5">
+          {/* Label */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-semibold text-slate-700">Etiqueta</label>
+              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-500">
+                <input
+                  type="checkbox"
+                  checked={node.showLabel}
+                  onChange={(e) => updateNode(node.id, { showLabel: e.target.checked })}
+                  className="accent-sky-600"
+                />
+                Mostrar
+              </label>
+            </div>
+            <input
+              type="text"
+              value={node.label}
+              placeholder="Ej. Balón 250 mL, R-101..."
+              onChange={(e) =>
+                updateNode(node.id, {
+                  label: e.target.value,
+                  showLabel: e.target.value.length > 0 ? true : node.showLabel,
+                })
+              }
+              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-sky-400 focus:outline-none"
+            />
+          </div>
+
+          {/* Parametric properties */}
+          {def && def.paramSchema.length > 0 && (
+            <div className="space-y-2.5 border-t border-slate-100 pt-3">
+              <p className="text-[11px] font-semibold text-slate-800">
+                Parámetros del equipo
+              </p>
+              {def.paramSchema.map(renderField)}
+            </div>
+          )}
+
+          {/* Transform & Layers */}
+          <div className="space-y-2.5 border-t border-slate-100 pt-3">
+            <p className="text-[11px] font-semibold text-slate-800">Orientación y escala</p>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-slate-600">Rotación</span>
+                <span className="font-mono text-[11px] font-semibold text-slate-700">
+                  {node.rotation}°
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={355}
+                step={5}
+                value={node.rotation}
+                onPointerDown={() => pushHistory()}
+                onChange={(e) => updateNode(node.id, { rotation: Number(e.target.value) }, false)}
+                className="h-1.5 w-full cursor-pointer accent-sky-600"
+              />
+              <div className="grid grid-cols-5 gap-1 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => rotateSelected(-30)}
+                  title="Rotar -30°"
+                  className="flex items-center justify-center rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateNode(node.id, { rotation: 300 })}
+                  title="Ángulo refrigerante (-60°)"
+                  className="rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  -60°
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateNode(node.id, { rotation: 0 })}
+                  className="rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  0°
+                </button>
+                <button
+                  type="button"
+                  onClick={() => rotateSelected(30)}
+                  title="Rotar +30°"
+                  className="flex items-center justify-center rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <RotateCw className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={flipSelectedX}
+                  title="Espejar horizontalmente"
+                  className={`flex items-center justify-center rounded-md border py-1 text-[10px] ${
+                    node.flipX
+                      ? 'border-sky-400 bg-sky-50 text-sky-700'
+                      : 'border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <FlipHorizontal2 className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-slate-600">Escala visual</span>
+                <span className="font-mono text-[11px] font-semibold text-slate-700">
+                  {Math.round(node.scale * 100)} %
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.5}
+                max={2}
+                step={0.05}
+                value={node.scale}
+                onPointerDown={() => pushHistory()}
+                onChange={(e) => updateNode(node.id, { scale: Number(e.target.value) }, false)}
+                className="h-1.5 w-full cursor-pointer accent-sky-600"
+              />
+            </div>
+
+            <div className="grid grid-cols-4 gap-1 pt-1">
+              <button
+                type="button"
+                onClick={() => reorderSelected('front')}
+                title="Traer al frente"
+                className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <ArrowUpToLine className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => reorderSelected('back')}
+                title="Enviar al fondo"
+                className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <ArrowDownToLine className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={duplicateSelected}
+                title="Duplicar (Ctrl+D)"
+                className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={deleteSelected}
+                title="Eliminar (Supr)"
+                className="flex items-center justify-center gap-1 rounded-lg border border-red-200 bg-red-50/70 py-1.5 text-[10px] font-medium text-red-600 hover:bg-red-100"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
+  // Connection Inspector
+  if (selectedConnectionIds.length === 1) {
+    const conn = connections.find((c) => c.id === selectedConnectionIds[0]);
+    if (!conn) return null;
+
+    return (
+      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur">
+        {renderHeaderTabs()}
+        <div className="border-b border-slate-100 px-3.5 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600">
+            Conexión / Flujo
+          </p>
+          <h2 className="text-xs font-bold text-slate-900">Manguera o tubería</h2>
+        </div>
+        <div className="flex-1 space-y-3.5 overflow-y-auto p-3.5">
+          <div className="space-y-1">
+            <label className="text-[11px] font-medium text-slate-600">Tipo de fluido</label>
+            <div className="grid grid-cols-1 gap-1">
+              {FLUID_KEYS.map((fk) => (
+                <button
+                  key={fk}
+                  type="button"
+                  onClick={() => updateConnection(conn.id, { fluid: fk })}
+                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
+                    conn.fluid === fk
+                      ? 'border-sky-500 bg-sky-50 font-semibold text-sky-900'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span
+                    className="h-3 w-3 shrink-0 rounded-full"
+                    style={{ backgroundColor: es.fluids[fk].color }}
+                  />
+                  {es.fluids[fk].label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[11px] font-medium text-slate-600">Estilo de trazado</label>
+            <select
+              value={conn.routeStyle}
+              onChange={(e) =>
+                updateConnection(conn.id, { routeStyle: e.target.value as RouteStyle })
+              }
+              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+            >
+              <option value="bezier">Manguera flexible (curva suave)</option>
+              <option value="orthogonal">Tubería técnica (ortogonal 90°)</option>
+              <option value="straight">Línea recta</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[11px] font-medium text-slate-600">Sentido de flujo</label>
+            <select
+              value={conn.flowDirection}
+              onChange={(e) =>
+                updateConnection(conn.id, {
+                  flowDirection: e.target.value as typeof conn.flowDirection,
+                })
+              }
+              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+            >
+              <option value="forward">Origen → Destino</option>
+              <option value="reverse">Destino → Origen (invertir)</option>
+              <option value="bidirectional">Bidireccional</option>
+              <option value="none">Sin indicador de flujo</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[11px] font-medium text-slate-600">Etiqueta sobre la línea</label>
+            <input
+              type="text"
+              value={conn.label ?? ''}
+              placeholder="Ej. Agua 15 °C, Vapor..."
+              onChange={(e) => updateConnection(conn.id, { label: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+            />
+          </div>
+
+          <label className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5">
+            <span className="text-[11px] font-medium text-slate-700">Flujo animado</span>
+            <input
+              type="checkbox"
+              checked={conn.animated !== false}
+              onChange={(e) => updateConnection(conn.id, { animated: e.target.checked })}
+              className="accent-sky-600"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={deleteSelected}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 py-2 text-xs font-semibold text-red-600 hover:bg-red-100"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Eliminar conexión
+          </button>
+        </div>
+      </aside>
+    );
+  }
+
+  // Single Annotation Inspector
+  if (selectedAnnotationIds.length === 1 && selectedNodeIds.length === 0) {
+    const ann = annotations.find((a) => a.id === selectedAnnotationIds[0]);
+    if (!ann) return null;
+
+    return (
+      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur">
+        {renderHeaderTabs()}
+        <div className="border-b border-slate-100 px-3.5 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600">
+            Anotación / Forma libre
+          </p>
+          <h2 className="text-xs font-bold capitalize text-slate-900">{ann.kind}</h2>
+        </div>
+        <div className="flex-1 space-y-3 overflow-y-auto p-3.5">
+          {(ann.kind === 'text' || ann.kind === 'zone' || ann.kind === 'rect') && (
+            <div className="space-y-1">
+              <label className="text-[11px] font-medium text-slate-600">Texto</label>
+              <textarea
+                rows={3}
+                value={ann.text ?? ''}
+                onChange={(e) => updateAnnotation(ann.id, { text: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-sky-400 focus:outline-none"
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <label className="text-[11px] font-medium text-slate-600">Color línea/texto</label>
+              <input
+                type="color"
+                value={ann.strokeColor.startsWith('#') ? ann.strokeColor : '#0f172a'}
+                onChange={(e) => updateAnnotation(ann.id, { strokeColor: e.target.value })}
+                className="h-7 w-full cursor-pointer rounded border border-slate-200"
+              />
+            </div>
+            {(ann.kind === 'rect' || ann.kind === 'ellipse' || ann.kind === 'zone') && (
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-slate-600">Relleno</label>
+                <select
+                  value={ann.fillColor}
+                  onChange={(e) => updateAnnotation(ann.id, { fillColor: e.target.value })}
+                  className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-[11px]"
+                >
+                  <option value="transparent">Transparente</option>
+                  <option value="rgba(14, 165, 233, 0.08)">Celeste suave</option>
+                  <option value="rgba(20, 184, 166, 0.08)">Verde agua</option>
+                  <option value="rgba(245, 158, 11, 0.10)">Ámbar suave</option>
+                  <option value="rgba(139, 92, 246, 0.08)">Violeta suave</option>
+                  <option value="#ffffff">Blanco sólido</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          {ann.kind === 'text' && (
+            <div className="space-y-1">
+              <div className="flex justify-between">
+                <label className="text-[11px] font-medium text-slate-600">Tamaño fuente</label>
+                <span className="font-mono text-[11px]">{ann.fontSize ?? 14} px</span>
+              </div>
+              <input
+                type="range"
+                min={10}
+                max={32}
+                value={ann.fontSize ?? 14}
+                onPointerDown={() => pushHistory()}
+                onChange={(e) =>
+                  updateAnnotation(ann.id, { fontSize: Number(e.target.value) }, false)
+                }
+                className="w-full accent-sky-600"
+              />
+            </div>
+          )}
+
+          <label className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5">
+            <span className="text-[11px] font-medium text-slate-700">Trazo punteado</span>
+            <input
+              type="checkbox"
+              checked={Boolean(ann.dashed)}
+              onChange={(e) => updateAnnotation(ann.id, { dashed: e.target.checked })}
+              className="accent-sky-600"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={deleteSelected}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 py-2 text-xs font-semibold text-red-600 hover:bg-red-100"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Eliminar anotación
+          </button>
+        </div>
+      </aside>
+    );
+  }
+
+  // Multi-selection Panel
+  return (
+    <aside className="fixed right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur">
+      {renderHeaderTabs()}
+      <div className="p-3.5">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600">
+          Selección múltiple
+        </p>
+        <h2 className="text-xs font-bold text-slate-900">
+          {totalSelected} elemento(s) seleccionados
+        </h2>
+        <div className="mt-3 space-y-2">
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={groupSelected}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            >
+              <Group className="h-3.5 w-3.5" />
+              Agrupar
+            </button>
+            <button
+              type="button"
+              onClick={ungroupSelected}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            >
+              <Ungroup className="h-3.5 w-3.5" />
+              Desagrupar
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={onSaveSelectionAsCustom}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 py-2 text-xs font-semibold text-white hover:bg-teal-700"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Guardar como pieza propia
+          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={duplicateSelected}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Duplicar
+            </button>
+            <button
+              type="button"
+              onClick={deleteSelected}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Eliminar
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+};
