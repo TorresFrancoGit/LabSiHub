@@ -1,9 +1,33 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
     --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Light Mode Lab Canvas Tokens */
+    --lab-canvas-bg: #f8fafc;
+    --lab-stroke: #1e293b;
+    --lab-metal-stroke: #334155;
+    --lab-text: #1e293b;
+    --lab-grid-dot: #cbd5e1;
+    --lab-grid-line: #e2e8f0;
+    --lab-label-bg: rgba(255, 255, 255, 0.9);
+    --lab-label-border: #cbd5e1;
+  }
+
+  .dark {
+    /* Dark Mode Lab Canvas Tokens */
+    --lab-canvas-bg: #0b1120;
+    --lab-stroke: #e2e8f0;
+    --lab-metal-stroke: #cbd5e1;
+    --lab-text: #f1f5f9;
+    --lab-grid-dot: #334155;
+    --lab-grid-line: #1e293b;
+    --lab-label-bg: rgba(15, 23, 42, 0.92);
+    --lab-label-border: #334155;
   }
 
   body {
@@ -11,10 +35,48 @@
     margin: 0;
     padding: 0;
     user-select: none;
+    background-color: var(--lab-canvas-bg);
+  }
+
+  .dark input:not([type='range']):not([type='checkbox']):not([type='color']),
+  .dark select,
+  .dark textarea {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #f1f5f9;
+  }
+
+  .dark aside h2,
+  .dark aside label,
+  .dark aside p {
+    color: inherit;
+  }
+
+  .dark aside .bg-white,
+  .dark aside .bg-slate-50,
+  .dark aside .bg-slate-50\/70 {
+    background-color: rgba(30, 41, 59, 0.72);
+    border-color: #334155;
+    color: #e2e8f0;
+  }
+
+  .dark aside .text-slate-900,
+  .dark aside .text-slate-800,
+  .dark aside .text-slate-700 {
+    color: #f1f5f9;
+  }
+
+  .dark aside .text-slate-600,
+  .dark aside .text-slate-500 {
+    color: #94a3b8;
+  }
+
+  .dark aside .border-slate-100,
+  .dark aside .border-slate-200 {
+    border-color: #334155;
   }
 }
 
-/* Smooth flow animation for pipes and hoses */
 @keyframes flowDash {
   from {
     stroke-dashoffset: 24;
@@ -51,17 +113,6 @@
   }
 }
 
-@keyframes bubbleRise {
-  0% {
-    transform: translateY(0);
-    opacity: 0.85;
-  }
-  100% {
-    transform: translateY(-16px);
-    opacity: 0;
-  }
-}
-
 .flow-animated {
   animation: flowDash 0.85s linear infinite;
 }
@@ -80,7 +131,6 @@
   animation: flameFlicker 0.45s ease-in-out infinite;
 }
 
-/* Custom thin scrollbars for side panels */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

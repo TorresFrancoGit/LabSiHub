@@ -16,7 +16,19 @@ import type {
 import { es } from '../i18n/es';
 
 const STORAGE_KEY = 'labsihub_v1_workspace';
+const THEME_KEY = 'labsihub_theme';
 const MAX_HISTORY = 50;
+
+function loadInitialTheme(): 'light' | 'dark' {
+  try {
+    if (typeof window === 'undefined') return 'light';
+    const saved = window.localStorage.getItem(THEME_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    // ignore
+  }
+  return 'light';
+}
 
 let idCounter = 1;
 export function createId(prefix: string): string {
@@ -84,6 +96,8 @@ export interface CanvasStore {
 
   tool: ToolMode;
   viewport: ViewportState;
+  theme: 'light' | 'dark';
+  showMinimap: boolean;
   gridStyle: GridStyle;
   snapToGrid: boolean;
   magneticSnap: boolean;
@@ -98,6 +112,9 @@ export interface CanvasStore {
   setProjectName: (name: string) => void;
   setTool: (tool: ToolMode) => void;
   setViewport: (patch: Partial<ViewportState>) => void;
+  toggleTheme: () => void;
+  setTheme: (theme: 'light' | 'dark') => void;
+  toggleMinimap: () => void;
   setGridStyle: (style: GridStyle) => void;
   toggleSnapToGrid: () => void;
   toggleMagneticSnap: () => void;
@@ -200,6 +217,8 @@ export const useCanvasStore = create<CanvasStore>((set, get) => {
 
     tool: 'select',
     viewport: { x: 140, y: 80, zoom: 1 },
+    theme: loadInitialTheme(),
+    showMinimap: false,
     gridStyle: 'dots',
     snapToGrid: false,
     magneticSnap: true,
@@ -218,6 +237,24 @@ export const useCanvasStore = create<CanvasStore>((set, get) => {
 
     setTool: (tool) => set({ tool }),
     setViewport: (patch) => set((s) => ({ viewport: { ...s.viewport, ...patch } })),
+    toggleTheme: () => {
+      const next = get().theme === 'dark' ? 'light' : 'dark';
+      set({ theme: next });
+      try {
+        if (typeof window !== 'undefined') window.localStorage.setItem(THEME_KEY, next);
+      } catch {
+        // ignore
+      }
+    },
+    setTheme: (theme) => {
+      set({ theme });
+      try {
+        if (typeof window !== 'undefined') window.localStorage.setItem(THEME_KEY, theme);
+      } catch {
+        // ignore
+      }
+    },
+    toggleMinimap: () => set((s) => ({ showMinimap: !s.showMinimap })),
     setGridStyle: (gridStyle) => set({ gridStyle }),
     toggleSnapToGrid: () => set((s) => ({ snapToGrid: !s.snapToGrid })),
     toggleMagneticSnap: () => set((s) => ({ magneticSnap: !s.magneticSnap })),

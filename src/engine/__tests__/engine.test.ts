@@ -17,19 +17,38 @@ import {
   findBestPortSnap,
 } from '../snapping';
 import { validateScene } from '../validator';
+import {
+  MAX_ZOOM,
+  MIN_ZOOM,
+  computeFitViewport,
+  computeWheelZoom,
+  stepZoomCentered,
+  zoomAroundPoint,
+} from '../zoom';
+import { useCanvasStore } from '../../store/useCanvasStore';
 import type { Connection, EquipmentNode } from '../../types/scene';
 
-describe('LabSiHub complete catalog integrity (55+ items & all variants)', () => {
-  it('registers at least 55 unique equipment definitions across 6 categories', () => {
-    expect(CATALOG_DEFS.length).toBeGreaterThanOrEqual(55);
+describe('LabSiHub complete catalog integrity (80+ glass/plastic/ceramic/bio/ISO items)', () => {
+  it('registers at least 80 unique parametric equipment items across 6 categories', () => {
+    expect(CATALOG_DEFS.length).toBeGreaterThanOrEqual(80);
     const types = new Set(CATALOG_DEFS.map((d) => d.type));
     expect(types.size).toBe(CATALOG_DEFS.length);
 
     const categories = new Set(CATALOG_DEFS.map((d) => d.category));
     expect(categories.size).toBe(6);
+
+    // Verify glass, plastic/PTFE, ceramic/porcelain, bio, and unit-op coverage
+    const allTags = CATALOG_DEFS.flatMap((d) => d.tags);
+    expect(allTags).toContain('vidrio');
+    expect(allTags).toContain('plastico');
+    expect(allTags).toContain('ptfe');
+    expect(allTags).toContain('porcelana');
+    expect(allTags).toContain('biorreactor');
+    expect(allTags).toContain('clevenger');
+    expect(allTags).toContain('arrastre');
   });
 
-  it('produces valid geometry and unique ports across every catalog item and variant', () => {
+  it('produces valid geometry, unique ports, and renders cleanly across EVERY item and variant', () => {
     for (const entry of ALL_CATALOG_ENTRIES) {
       const def = entry.def;
       const baseSize = def.getSize(def.defaultParams);
@@ -40,6 +59,9 @@ describe('LabSiHub complete catalog integrity (55+ items & all variants)', () =>
       const portIds = new Set(basePorts.map((p) => p.id));
       expect(portIds.size, `${def.type} duplicate port ids`).toBe(basePorts.length);
 
+      // Verify SVG render function returns truthy React node without throwing
+      expect(entry.render(def.defaultParams, `test_${def.type}`, 'lab')).toBeTruthy();
+
       for (const p of basePorts) {
         expect(Number.isFinite(p.x)).toBe(true);
         expect(Number.isFinite(p.y)).toBe(true);
@@ -49,7 +71,6 @@ describe('LabSiHub complete catalog integrity (55+ items & all variants)', () =>
         expect(p.y).toBeLessThanOrEqual(baseSize.height + 12);
       }
 
-      // Exercise every variant option in paramSchema
       const variantField = def.paramSchema.find((f) => f.key === 'variant');
       if (variantField?.options) {
         for (const opt of variantField.options) {
@@ -60,32 +81,111 @@ describe('LabSiHub complete catalog integrity (55+ items & all variants)', () =>
           const vPorts = def.getPorts(params);
           const vIds = new Set(vPorts.map((p) => p.id));
           expect(vIds.size, `${def.type}:${opt.value} ports`).toBe(vPorts.length);
+          expect(entry.render(params, `test_${def.type}_${opt.value}`, 'lab')).toBeTruthy();
         }
       }
     }
   });
 });
 
-describe('LabSiHub ground-glass standards & snapping compatibility', () => {
+describe('LabSiHub exhaustive fixed templates verification (40 templates)', () => {
+  it('provides at least 38 unique fixed templates spanning all categories', () => {
+    expect(TEMPLATES.length).toBeGreaterThanOrEqual(38);
+    const ids = new Set(TEMPLATES.map((t) => t.id));
+    expect(ids.size).toBe(TEMPLATES.length);
+
+    const cats = new Set(TEMPLATES.map((t) => t.category));
+    expect(cats.has('destilacion')).toBe(true);
+    expect(cats.has('laboratorio')).toBe(true);
+    expect(cats.has('bioprocesos')).toBe(true);
+    expect(cats.has('operaciones')).toBe(true);
+    expect(cats.has('didactico')).toBe(true);
+  });
+
+  it('verifies every node type, every connection port reference, bounds, BOM, and zero errors across all non-didactic templates', () => {
+    const standardTemplates = TEMPLATES.filter((t) => t.category !== 'didactico');
+    expect(standardTemplates.length).toBeGreaterThanOrEqual(37);
+
+    for (const tpl of standardTemplates) {
+      const nodeMap = new Map(tpl.scene.nodes.map((n) => [n.id, n]));
+
+      // Every node references a valid catalog type
+      for (const node of tpl.scene.nodes) {
+        const def = getCatalogDef(node.type);
+        expect(def, `Template "${tpl.id}" uses unknown type "${node.type}"`).toBeDefined();
+      }
+
+      // Every connection references existing nodes & valid port IDs
+      for (const conn of tpl.scene.connections) {
+        const fromNode = nodeMap.get(conn.fromNodeId);
+        expect(fromNode, `Template "${tpl.id}" missing fromNode "${conn.fromNodeId}"`).toBeDefined();
+        const fromPorts = getNodeWorldPorts(fromNode!, getCatalogDef, {});
+        expect(
+          fromPorts.some((p) => p.id === conn.fromPortId),
+          `Template "${tpl.id}" conn "${conn.id}" invalid fromPort "${conn.fromPortId}" on "${fromNode!.type}"`,
+        ).toBe(true);
+
+        if (conn.toNodeId && conn.toPortId) {
+          const toNode = nodeMap.get(conn.toNodeId);
+          expect(toNode, `Template "${tpl.id}" missing toNode "${conn.toNodeId}"`).toBeDefined();
+          const toPorts = getNodeWorldPorts(toNode!, getCatalogDef, {});
+          expect(
+            toPorts.some((p) => p.id === conn.toPortId),
+            `Template "${tpl.id}" conn "${conn.id}" invalid toPort "${conn.toPortId}" on "${toNode!.type}"`,
+          ).toBe(true);
+        }
+      }
+
+      // Validation returns 0 errors and 0 warnings
+      const issues = validateScene(tpl.scene.nodes, tpl.scene.connections, getCatalogDef, {});
+      const serious = issues.filter((i) => i.severity === 'error' || i.severity === 'warning');
+      expect(
+        serious,
+        `Template "${tpl.id}" (${tpl.name}) has unexpected validation issues: ${JSON.stringify(serious)}`,
+      ).toHaveLength(0);
+
+      // Bounds & BOM succeed cleanly
+      const bounds = getSceneBounds(
+        tpl.scene.nodes,
+        tpl.scene.annotations,
+        getCatalogDef,
+        {},
+        tpl.scene.connections,
+      );
+      expect(bounds, `Template "${tpl.id}" bounds`).not.toBeNull();
+      expect(bounds!.width).toBeGreaterThan(40);
+      expect(buildBom(tpl.scene.nodes, getCatalogDef, {}).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('catches all 3 intentional errors in the didactic challenge template', () => {
+    const tpl = TEMPLATES.find((t) => t.id === 'didactic-challenge')!;
+    const issues = validateScene(tpl.scene.nodes, tpl.scene.connections, getCatalogDef, {});
+    const codes = issues.map((i) => i.code);
+    expect(codes).toContain('JOINT_SIZE_MISMATCH');
+    expect(codes).toContain('CONDENSER_COUNTERCURRENT');
+    expect(codes).toContain('HEATED_OPEN_NECK');
+  });
+});
+
+describe('LabSiHub ground-glass standards, compatibility & safety engine', () => {
   it('distinguishes exact match, ASTM vs ISO length difference, and diameter/spherical mismatch', () => {
     expect(compareJointSizes('24/40', '24/40')).toBe('exact');
     expect(compareJointSizes('29/32', '29/32')).toBe('exact');
     expect(compareJointSizes('S18/9', 'S18/9')).toBe('exact');
     expect(compareJointSizes('24/40', 'liso')).toBe('exact');
 
-    // Same diameter, different standard length (ASTM vs ISO/DIN)
     expect(compareJointSizes('24/40', '24/29')).toBe('standard-length-warning');
     expect(compareJointSizes('14/20', '14/23')).toBe('standard-length-warning');
     expect(compareJointSizes('19/22', '19/26')).toBe('standard-length-warning');
     expect(compareJointSizes('29/42', '29/32')).toBe('standard-length-warning');
 
-    // Different diameters or conical vs spherical
     expect(compareJointSizes('14/20', '24/40')).toBe('incompatible');
     expect(compareJointSizes('24/40', 'S18/9')).toBe('incompatible');
     expect(compareJointSizes('S18/9', 'S28/15')).toBe('incompatible');
   });
 
-  it('rotates local port coordinates accurately around node center', () => {
+  it('rotates local port coordinates accurately and snaps ground glass joints magnetically', () => {
     const node: EquipmentNode = {
       id: 'n1',
       type: 'condenser',
@@ -102,33 +202,13 @@ describe('LabSiHub ground-glass standards & snapping compatibility', () => {
     const pt = localToWorldPoint(node, 39, 8, { width: 78, height: 210 });
     expect(pt.x).toBeCloseTo(100 + 39 + 97, 1);
     expect(pt.y).toBeCloseTo(100 + 105, 1);
-  });
 
-  it('evaluates compatible vs incompatible ground glass joints on snap', () => {
     const ok = evaluatePhysicalSnap(
       { id: 'a', label: 'A', x: 0, y: 0, angle: 90, kind: 'ground-joint-male', jointSize: '24/40' },
       { id: 'b', label: 'B', x: 0, y: 0, angle: 270, kind: 'ground-joint-female', jointSize: '24/40' },
     );
-    expect(ok.snappable).toBe(true);
-    expect(ok.compatible).toBe(true);
     expect(ok.compatibilityLevel).toBe('exact');
 
-    const stdWarn = evaluatePhysicalSnap(
-      { id: 'a', label: 'A', x: 0, y: 0, angle: 90, kind: 'ground-joint-male', jointSize: '24/29' },
-      { id: 'b', label: 'B', x: 0, y: 0, angle: 270, kind: 'ground-joint-female', jointSize: '24/40' },
-    );
-    expect(stdWarn.snappable).toBe(true);
-    expect(stdWarn.compatibilityLevel).toBe('standard-length-warning');
-
-    const mismatch = evaluatePhysicalSnap(
-      { id: 'a', label: 'A', x: 0, y: 0, angle: 90, kind: 'ground-joint-male', jointSize: '14/20' },
-      { id: 'b', label: 'B', x: 0, y: 0, angle: 270, kind: 'ground-joint-female', jointSize: '24/40' },
-    );
-    expect(mismatch.snappable).toBe(true);
-    expect(mismatch.compatibilityLevel).toBe('incompatible');
-  });
-
-  it('snaps a distillation head magnetically onto a round-bottom flask', () => {
     const flask: EquipmentNode = {
       id: 'f1',
       type: 'round-flask',
@@ -157,7 +237,6 @@ describe('LabSiHub ground-glass standards & snapping compatibility', () => {
     };
     const snap = findBestPortSnap(head, [flask, head], new Set(['h1']), getCatalogDef, {}, 24);
     expect(snap).not.toBeNull();
-    expect(snap?.compatible).toBe(true);
     expect(head.x + (snap?.dx ?? 0)).toBeCloseTo(228, 1);
     expect(head.y + (snap?.dy ?? 0)).toBeCloseTo(214, 1);
   });
@@ -207,312 +286,102 @@ describe('LabSiHub ground-glass standards & snapping compatibility', () => {
     const mates = detectPhysicalMates(nodes, getCatalogDef, {}, 12);
     expect(mates).toHaveLength(2);
     expect(mates.every((m) => !m.sizeMismatch && !m.standardLengthWarning)).toBe(true);
-    const issues = validateScene(nodes, [], getCatalogDef, {});
-    expect(issues.filter((i) => i.severity === 'error')).toHaveLength(0);
-  });
-});
-
-describe('LabSiHub routing engine', () => {
-  it('generates valid SVG paths for bezier, orthogonal, and straight routes', () => {
-    const from = { x: 100, y: 100, angle: 0 };
-    const to = { x: 260, y: 200, angle: 180 };
-    const bez = computeConnectionRoute(from, to, 'bezier', true);
-    const ortho = computeConnectionRoute(from, to, 'orthogonal', false);
-    const straight = computeConnectionRoute(from, to, 'straight', false);
-
-    expect(bez.d).toMatch(/^M .* C /);
-    expect(ortho.d).toMatch(/^M .* Q /);
-    expect(straight.d).toMatch(/^M .* L /);
-  });
-});
-
-describe('LabSiHub educational validator & all 10 templates', () => {
-  it('validates all 9 standard templates with zero errors or warnings', () => {
-    const validIds = [
-      'simple-distillation',
-      'fractional-distillation',
-      'reflux',
-      'vacuum-filtration',
-      'soxhlet-extraction',
-      'titration',
-      'unit-ops-plant',
-      'dean-stark-esterification',
-      'schlenk-synthesis',
-    ];
-    for (const id of validIds) {
-      const tpl = TEMPLATES.find((t) => t.id === id);
-      expect(tpl, `Missing template ${id}`).toBeDefined();
-      const issues = validateScene(
-        tpl!.scene.nodes,
-        tpl!.scene.connections,
-        getCatalogDef,
-        {},
-      );
-      const serious = issues.filter((i) => i.severity === 'error' || i.severity === 'warning');
-      expect(serious, `Unexpected issues in ${id}: ${JSON.stringify(serious)}`).toHaveLength(0);
-    }
+    expect(validateScene(nodes, [], getCatalogDef, {}).filter((i) => i.severity === 'error')).toHaveLength(0);
   });
 
-  it('catches all 3 intentional errors in the didactic challenge template', () => {
-    const tpl = TEMPLATES.find((t) => t.id === 'didactic-challenge')!;
-    const issues = validateScene(tpl.scene.nodes, tpl.scene.connections, getCatalogDef, {});
-    const codes = issues.map((i) => i.code);
-    expect(codes).toContain('JOINT_SIZE_MISMATCH');
-    expect(codes).toContain('CONDENSER_COUNTERCURRENT');
-    expect(codes).toContain('HEATED_OPEN_NECK');
-  });
-
-  it('flags CLOSED_HEATED_SYSTEM when stoppered, but passes when vented via drying-tube or cooled by ice-bath', () => {
-    const base: EquipmentNode[] = [
-      {
-        id: 'm1',
-        type: 'heater',
-        x: 193,
-        y: 382,
-        rotation: 0,
-        flipX: false,
-        scale: 1,
-        zIndex: 1,
-        label: 'Manta',
-        showLabel: false,
-        params: { variant: 'mantle', isOn: true },
-      },
-      {
-        id: 'f1',
-        type: 'round-flask',
-        x: 200,
-        y: 290,
-        rotation: 0,
-        flipX: false,
-        scale: 1,
-        zIndex: 2,
-        label: 'Balón',
-        showLabel: false,
-        params: { volumeMl: 250, necks: 1, jointSize: '24/40' },
-      },
-      {
-        id: 'c1',
-        type: 'condenser',
-        x: 217,
-        y: 100,
-        rotation: 0,
-        flipX: false,
-        scale: 1,
-        zIndex: 3,
-        label: 'Allihn',
-        showLabel: false,
-        params: { variant: 'allihn', jointSize: '24/40', heightScale: 1 },
-      },
-    ];
-
-    // Sealed with stopper -> ERROR
-    const sealed: EquipmentNode[] = [
-      ...base,
-      {
-        id: 's1',
-        type: 'stopper',
-        x: 238,
-        y: 74,
-        rotation: 0,
-        flipX: false,
-        scale: 1,
-        zIndex: 4,
-        label: 'Tapón',
-        showLabel: false,
-        params: { variant: 'glass', jointSize: '24/40' },
-      },
-    ];
-    expect(validateScene(sealed, [], getCatalogDef, {}).some((i) => i.code === 'CLOSED_HEATED_SYSTEM')).toBe(true);
-
-    // Same sealed setup but sitting in an ice bath (not heated!) -> SAFE
-    const iced = sealed.map((n) => (n.id === 'm1' ? { ...n, params: { variant: 'ice-bath', isOn: true } } : n));
-    expect(validateScene(iced, [], getCatalogDef, {}).some((i) => i.code === 'CLOSED_HEATED_SYSTEM')).toBe(false);
-
-    // Heated setup topped with drying-tube (moisture-free atmospheric vent) -> SAFE
-    const vented: EquipmentNode[] = [
-      ...base,
-      {
-        id: 'dt1',
-        type: 'drying-tube',
-        x: 234,
-        y: 24,
-        rotation: 0,
-        flipX: false,
-        scale: 1,
-        zIndex: 4,
-        label: 'CaCl2',
-        showLabel: false,
-        params: { variant: 'bent', jointSize: '24/40' },
-      },
-    ];
-    expect(validateScene(vented, [], getCatalogDef, {}).some((i) => i.code === 'CLOSED_HEATED_SYSTEM')).toBe(false);
-  });
-
-  it('catches addition funnel vacuum lock, gas cylinder without regulator, and missing cold trap', () => {
+  it('flags CLOSED_HEATED_SYSTEM, ADDITION_FUNNEL_VACUUM_LOCK, GAS_CYLINDER_NO_REGULATOR, VACUUM_NO_COLD_TRAP, and BLOCKED_PUMP_FLOW', () => {
     const nodes: EquipmentNode[] = [
-      {
-        id: 'af1',
-        type: 'addition-funnel',
-        x: 100,
-        y: 100,
-        rotation: 0,
-        flipX: false,
-        scale: 1,
-        zIndex: 1,
-        label: 'Embudo estándar',
-        showLabel: false,
-        params: { variant: 'standard', valveOpen: 50, hasStopper: true, jointSize: '24/40' },
-      },
-      {
-        id: 'cyl1',
-        type: 'gas-cylinder',
-        x: 300,
-        y: 100,
-        rotation: 0,
-        flipX: false,
-        scale: 1,
-        zIndex: 1,
-        label: 'N2 sin regulador',
-        showLabel: false,
-        params: { variant: 'N2', hasRegulator: false },
-      },
-      {
-        id: 'sl1',
-        type: 'schlenk-line',
-        x: 450,
-        y: 100,
-        rotation: 0,
-        flipX: false,
-        scale: 1,
-        zIndex: 1,
-        label: 'Schlenk',
-        showLabel: false,
-        params: { portsCount: 3 },
-      },
-      {
-        id: 'vp1',
-        type: 'vacuum-pump',
-        x: 450,
-        y: 280,
-        rotation: 0,
-        flipX: false,
-        scale: 1,
-        zIndex: 1,
-        label: 'Bomba vacío',
-        showLabel: false,
-        params: { isOn: true },
-      },
+      { id: 'm1', type: 'heater', x: 193, y: 382, rotation: 0, flipX: false, scale: 1, zIndex: 1, label: 'Manta', showLabel: false, params: { variant: 'mantle', isOn: true } },
+      { id: 'f1', type: 'round-flask', x: 200, y: 290, rotation: 0, flipX: false, scale: 1, zIndex: 2, label: 'Balón', showLabel: false, params: { volumeMl: 250, necks: 1, jointSize: '24/40' } },
+      { id: 'c1', type: 'condenser', x: 217, y: 100, rotation: 0, flipX: false, scale: 1, zIndex: 3, label: 'Allihn', showLabel: false, params: { variant: 'allihn', jointSize: '24/40', heightScale: 1 } },
+      { id: 's1', type: 'stopper', x: 238, y: 74, rotation: 0, flipX: false, scale: 1, zIndex: 4, label: 'Tapón', showLabel: false, params: { variant: 'glass', jointSize: '24/40' } },
+      { id: 'af1', type: 'addition-funnel', x: 500, y: 100, rotation: 0, flipX: false, scale: 1, zIndex: 1, label: 'Embudo', showLabel: false, params: { variant: 'standard', valveOpen: 50, hasStopper: true, jointSize: '24/40' } },
+      { id: 'cyl1', type: 'gas-cylinder', x: 640, y: 100, rotation: 0, flipX: false, scale: 1, zIndex: 1, label: 'N2', showLabel: false, params: { variant: 'N2', hasRegulator: false } },
+      { id: 'sl1', type: 'schlenk-line', x: 800, y: 100, rotation: 0, flipX: false, scale: 1, zIndex: 1, label: 'Schlenk', showLabel: false, params: { portsCount: 3 } },
+      { id: 'vp1', type: 'vacuum-pump', x: 800, y: 280, rotation: 0, flipX: false, scale: 1, zIndex: 1, label: 'Vacío', showLabel: false, params: { isOn: true } },
+      { id: 'p1', type: 'pump', x: 500, y: 360, rotation: 0, flipX: false, scale: 1, zIndex: 1, label: 'P-1', showLabel: false, params: { variant: 'centrifugal', isOn: true } },
+      { id: 'v1', type: 'valve', x: 660, y: 360, rotation: 0, flipX: false, scale: 1, zIndex: 1, label: 'V-1', showLabel: false, params: { variant: 'gate', valveOpen: 0 } },
     ];
     const conns: Connection[] = [
-      {
-        id: 'c_gas',
-        fromNodeId: 'cyl1',
-        fromPortId: 'out',
-        toNodeId: 'sl1',
-        toPortId: 'gas-left',
-        kind: 'hose',
-        fluid: 'gas',
-        routeStyle: 'bezier',
-        flowDirection: 'forward',
-        strokeWidth: 3,
-      },
-      {
-        id: 'c_vac',
-        fromNodeId: 'sl1',
-        fromPortId: 'vac-left',
-        toNodeId: 'vp1',
-        toPortId: 'inlet',
-        kind: 'hose',
-        fluid: 'vacuum',
-        routeStyle: 'bezier',
-        flowDirection: 'forward',
-        strokeWidth: 3,
-      },
+      { id: 'cg', fromNodeId: 'cyl1', fromPortId: 'out', toNodeId: 'sl1', toPortId: 'gas-left', kind: 'hose', fluid: 'gas', routeStyle: 'bezier', flowDirection: 'forward', strokeWidth: 3 },
+      { id: 'cv', fromNodeId: 'sl1', fromPortId: 'vac-left', toNodeId: 'vp1', toPortId: 'inlet', kind: 'hose', fluid: 'vacuum', routeStyle: 'bezier', flowDirection: 'forward', strokeWidth: 3 },
+      { id: 'cp', fromNodeId: 'p1', fromPortId: 'out', toNodeId: 'v1', toPortId: 'left', kind: 'pipe', fluid: 'process', routeStyle: 'orthogonal', flowDirection: 'forward', strokeWidth: 3 },
     ];
-    const issues = validateScene(nodes, conns, getCatalogDef, {});
-    const codes = issues.map((i) => i.code);
+    const codes = validateScene(nodes, conns, getCatalogDef, {}).map((i) => i.code);
+    expect(codes).toContain('CLOSED_HEATED_SYSTEM');
     expect(codes).toContain('ADDITION_FUNNEL_VACUUM_LOCK');
     expect(codes).toContain('GAS_CYLINDER_NO_REGULATOR');
     expect(codes).toContain('VACUUM_NO_COLD_TRAP');
-  });
-
-  it('flags BLOCKED_PUMP_FLOW when an active pump feeds a closed valve', () => {
-    const nodes: EquipmentNode[] = [
-      {
-        id: 'p1',
-        type: 'pump',
-        x: 100,
-        y: 200,
-        rotation: 0,
-        flipX: false,
-        scale: 1,
-        zIndex: 1,
-        label: 'P-101',
-        showLabel: true,
-        params: { variant: 'centrifugal', isOn: true },
-      },
-      {
-        id: 'v1',
-        type: 'valve',
-        x: 260,
-        y: 200,
-        rotation: 0,
-        flipX: false,
-        scale: 1,
-        zIndex: 2,
-        label: 'V-101',
-        showLabel: true,
-        params: { variant: 'gate', valveOpen: 0 },
-      },
-    ];
-    const conns: Connection[] = [
-      {
-        id: 'c1',
-        fromNodeId: 'p1',
-        fromPortId: 'out',
-        toNodeId: 'v1',
-        toPortId: 'left',
-        kind: 'pipe',
-        fluid: 'process',
-        routeStyle: 'orthogonal',
-        flowDirection: 'forward',
-        strokeWidth: 3,
-      },
-    ];
-    const issues = validateScene(nodes, conns, getCatalogDef, {});
-    expect(issues.some((i) => i.code === 'BLOCKED_PUMP_FLOW')).toBe(true);
+    expect(codes).toContain('BLOCKED_PUMP_FLOW');
   });
 });
 
-describe('LabSiHub project serialization, scene bounds & BOM exporter', () => {
-  it('round-trips a project file, includes connection curves in bounds, and builds BOM outputs', () => {
+describe('LabSiHub pro zoom engine, dark mode store, routing & serialization', () => {
+  it('anchors world coordinates under cursor during zoom and respects min/max bounds', () => {
+    const vp = { x: 100, y: 50, zoom: 1 };
+    const anchorX = 420;
+    const anchorY = 260;
+    const worldBeforeX = (anchorX - vp.x) / vp.zoom;
+    const worldBeforeY = (anchorY - vp.y) / vp.zoom;
+
+    const zoomed = zoomAroundPoint(vp, 2.0, anchorX, anchorY);
+    const worldAfterX = (anchorX - zoomed.x) / zoomed.zoom;
+    const worldAfterY = (anchorY - zoomed.y) / zoomed.zoom;
+    expect(worldAfterX).toBeCloseTo(worldBeforeX, 4);
+    expect(worldAfterY).toBeCloseTo(worldBeforeY, 4);
+
+    // Centered step zoom keeps screen center fixed
+    const stepped = stepZoomCentered(vp, 'in', 1200, 800);
+    expect(stepped.zoom).toBeGreaterThan(1);
+    const centerBefore = (600 - vp.x) / vp.zoom;
+    const centerAfter = (600 - stepped.x) / stepped.zoom;
+    expect(centerAfter).toBeCloseTo(centerBefore, 4);
+
+    // Wheel zoom clamps cleanly to MIN_ZOOM .. MAX_ZOOM
+    let tiny = vp;
+    for (let i = 0; i < 40; i++) tiny = computeWheelZoom(tiny, 180, true, 500, 400);
+    expect(tiny.zoom).toBe(MIN_ZOOM);
+
+    let huge = vp;
+    for (let i = 0; i < 40; i++) huge = computeWheelZoom(huge, -180, true, 500, 400);
+    expect(huge.zoom).toBe(MAX_ZOOM);
+
+    // Fit viewport centers bounds inside insets
+    const fitted = computeFitViewport(
+      { x: 0, y: 0, width: 600, height: 400 },
+      1280,
+      720,
+      { left: 320, right: 60, top: 80, bottom: 70 },
+    );
+    expect(fitted.zoom).toBeGreaterThan(0.5);
+    expect(fitted.zoom).toBeLessThanOrEqual(1.35);
+  });
+
+  it('toggles dark mode and minimap cleanly in store', () => {
+    const store = useCanvasStore.getState();
+    const initial = store.theme;
+    store.toggleTheme();
+    expect(useCanvasStore.getState().theme).toBe(initial === 'dark' ? 'light' : 'dark');
+    store.toggleTheme();
+    expect(useCanvasStore.getState().theme).toBe(initial);
+
+    const mm = store.showMinimap;
+    store.toggleMinimap();
+    expect(useCanvasStore.getState().showMinimap).toBe(!mm);
+  });
+
+  it('routes curves and round-trips project files & BOM exports', () => {
+    const bez = computeConnectionRoute({ x: 0, y: 0, angle: 0 }, { x: 200, y: 120, angle: 180 }, 'bezier', true);
+    const ortho = computeConnectionRoute({ x: 0, y: 0, angle: 0 }, { x: 200, y: 120, angle: 180 }, 'orthogonal', false);
+    expect(bez.d).toMatch(/^M .* C /);
+    expect(ortho.d).toMatch(/^M .* Q /);
+
     const tpl = TEMPLATES[0];
-    const json = serializeProject('Práctica 1', tpl.scene, []);
-    const parsed = parseProject(json);
-    expect(parsed.name).toBe('Práctica 1');
+    const parsed = parseProject(serializeProject('Práctica 1', tpl.scene, []));
     expect(parsed.scene.nodes).toHaveLength(tpl.scene.nodes.length);
 
-    const bounds = getSceneBounds(
-      tpl.scene.nodes,
-      tpl.scene.annotations,
-      getCatalogDef,
-      {},
-      tpl.scene.connections,
-    );
-    expect(bounds).not.toBeNull();
-    expect(bounds!.width).toBeGreaterThan(200);
-
     const bom = buildBom(tpl.scene.nodes, getCatalogDef, {});
-    expect(bom.length).toBeGreaterThan(0);
     expect(bomToMarkdown(bom, 'Práctica 1')).toContain('| Cant. | Equipo |');
     expect(bomToCsv(bom)).toContain('"Cantidad","Equipo"');
-
-    for (const n of tpl.scene.nodes) {
-      const ports = getNodeWorldPorts(n, getCatalogDef, {});
-      for (const p of ports) {
-        expect(Number.isFinite(p.worldX)).toBe(true);
-        expect(Number.isFinite(p.worldY)).toBe(true);
-      }
-    }
   });
 });

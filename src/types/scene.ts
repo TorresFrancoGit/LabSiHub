@@ -273,7 +273,7 @@ export interface CatalogEquipmentDef {
 export interface TemplateDef {
   id: string;
   name: string;
-  category: 'laboratorio' | 'operaciones' | 'didactico';
+  category: 'destilacion' | 'laboratorio' | 'bioprocesos' | 'operaciones' | 'didactico';
   description: string;
   badge?: string;
   scene: SceneSnapshot;

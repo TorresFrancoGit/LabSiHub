@@ -2,6 +2,8 @@ import React from 'react';
 import type { CatalogEquipmentDef, CustomEquipmentDef, EquipmentNode } from '../types/scene';
 import { GLASSWARE_ENTRIES, type EquipmentRendererEntry } from './glassware';
 import { GLASSWARE_EXTRA_ENTRIES } from './glasswareExtra';
+import { SPECIAL_GLASSWARE_ENTRIES } from './specialGlassware';
+import { PLASTIC_CERAMIC_ENTRIES } from './plasticCeramic';
 import { DISTILLATION_ENTRIES } from './distillation';
 import { SYNTHESIS_EXTRA_ENTRIES } from './synthesisExtra';
 import { SEPARATION_ENTRIES } from './separation';
@@ -10,11 +12,14 @@ import { SUPPORT_HEAT_EXTRA_ENTRIES } from './supportHeatExtra';
 import { MEASUREMENT_ENTRIES } from './measurement';
 import { PROCESS_OPS_ENTRIES } from './processOps';
 import { PROCESS_OPS_EXTRA_ENTRIES } from './processOpsExtra';
+import { BIOPROCESS_OPS_ENTRIES } from './bioprocessOps';
 import { GLASS_STROKE } from './svgPrimitives';
 
 export const ALL_CATALOG_ENTRIES: EquipmentRendererEntry[] = [
   ...GLASSWARE_ENTRIES,
   ...GLASSWARE_EXTRA_ENTRIES,
+  ...SPECIAL_GLASSWARE_ENTRIES,
+  ...PLASTIC_CERAMIC_ENTRIES,
   ...DISTILLATION_ENTRIES,
   ...SYNTHESIS_EXTRA_ENTRIES,
   ...SEPARATION_ENTRIES,
@@ -23,6 +28,7 @@ export const ALL_CATALOG_ENTRIES: EquipmentRendererEntry[] = [
   ...MEASUREMENT_ENTRIES,
   ...PROCESS_OPS_ENTRIES,
   ...PROCESS_OPS_EXTRA_ENTRIES,
+  ...BIOPROCESS_OPS_ENTRIES,
 ];
 
 const ENTRY_MAP = new Map<string, EquipmentRendererEntry>(
@@ -39,9 +45,6 @@ export function getCatalogEntry(type: string): EquipmentRendererEntry | undefine
   return ENTRY_MAP.get(type);
 }
 
-/**
- * Sanitizes user-imported custom SVG markup to strip script tags and event handlers.
- */
 export function sanitizeSvgMarkup(raw: string): string {
   return raw
     .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')

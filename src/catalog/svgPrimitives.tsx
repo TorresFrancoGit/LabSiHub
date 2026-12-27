@@ -131,8 +131,8 @@ export const SharedSvgDefs: React.FC<{ prefix?: string }> = ({ prefix = 'lab' })
   </defs>
 );
 
-export const GLASS_STROKE = '#1e293b';
-export const METAL_STROKE = '#334155';
+export const GLASS_STROKE = 'var(--lab-stroke, #1e293b)';
+export const METAL_STROKE = 'var(--lab-metal-stroke, #334155)';
 
 /**
  * Renders a tapered frosted ground-glass joint (esmerilado) with subtle collar.

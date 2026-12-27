@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Factory, FlaskConical } from 'lucide-react';
-import { getCatalogDef } from './catalog/registry';
+import { AlertTriangle, Dna, Factory, FlaskConical, Wind } from 'lucide-react';
+import { CATALOG_DEFS, getCatalogDef } from './catalog/registry';
 import { TEMPLATES } from './catalog/templates';
 import { LabCanvas } from './components/canvas/LabCanvas';
+import { MiniMap } from './components/canvas/MiniMap';
 import { RightPanel } from './components/inspector/RightPanel';
 import { BomModal } from './components/modals/BomModal';
 import { CustomEquipmentModal } from './components/modals/CustomEquipmentModal';
@@ -17,6 +18,7 @@ import {
   getSceneBounds,
 } from './engine/geometry';
 import { validateScene } from './engine/validator';
+import { computeFitViewport, stepZoomCentered, zoomAroundPoint } from './engine/zoom';
 import { useCanvasStore } from './store/useCanvasStore';
 import type {
   CustomEquipmentDef,
@@ -40,6 +42,7 @@ export function App() {
   const annotations = useCanvasStore((s) => s.annotations);
   const customEquipment = useCanvasStore((s) => s.customEquipment);
   const viewport = useCanvasStore((s) => s.viewport);
+  const theme = useCanvasStore((s) => s.theme);
 
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const selectedConnectionIds = useCanvasStore((s) => s.selectedConnectionIds);
@@ -62,12 +65,16 @@ export function App() {
   const ungroupSelected = useCanvasStore((s) => s.ungroupSelected);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
 
+  // Sync Tailwind dark mode class on root html element
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+  }, [theme]);
+
   const customMap = useMemo(
     () => Object.fromEntries(customEquipment.map((c) => [c.id, c])),
     [customEquipment],
   );
 
-  // Switch cleanly to Properties tab when user selects an item on canvas
   const selectionSignature = `${selectedNodeIds.join(',')}|${selectedConnectionIds.join(',')}|${selectedAnnotationIds.join(',')}`;
   useEffect(() => {
     if (
@@ -98,28 +105,24 @@ export function App() {
         setViewport({ x: 140, y: 80, zoom: 1 });
         return;
       }
-      const leftPad = sidebarOpen ? 324 : 48;
-      const rightPad = rightTab ? 340 : 64;
-      const topPad = 84;
-      const bottomPad = 76;
-      const availW = Math.max(260, window.innerWidth - leftPad - rightPad);
-      const availH = Math.max(260, window.innerHeight - topPad - bottomPad);
-      const zoom = Math.min(
-        1.25,
-        Math.max(0.35, Math.min(availW / (bounds.width + 80), availH / (bounds.height + 80))),
-      );
-      const cx = bounds.x + bounds.width / 2;
-      const cy = bounds.y + bounds.height / 2;
-      const targetCenterX = leftPad + availW / 2;
-      const targetCenterY = topPad + availH / 2;
-      setViewport({
-        zoom,
-        x: targetCenterX - cx * zoom,
-        y: targetCenterY - cy * zoom,
+      const next = computeFitViewport(bounds, window.innerWidth, window.innerHeight, {
+        left: sidebarOpen ? 324 : 48,
+        right: rightTab ? 340 : 64,
+        top: 84,
+        bottom: 76,
       });
+      setViewport(next);
     },
     [setViewport, sidebarOpen, rightTab],
   );
+
+  const fitViewToSelection = useCallback(() => {
+    const state = useCanvasStore.getState();
+    const selNodes = state.nodes.filter((n) => state.selectedNodeIds.includes(n.id));
+    const selAnns = state.annotations.filter((a) => state.selectedAnnotationIds.includes(a.id));
+    if (selNodes.length === 0 && selAnns.length === 0) return;
+    fitViewToBounds(selNodes, selAnns, []);
+  }, [fitViewToBounds]);
 
   const handleLoadTemplate = useCallback(
     (tpl: TemplateDef, openValidator = tpl.category === 'didactico') => {
@@ -273,7 +276,6 @@ export function App() {
       if (issue.connectionIds.length > 0 && issue.nodeIds.length === 0) {
         selectOnlyConnection(issue.connectionIds[0]);
       } else if (issue.nodeIds.length > 0) {
-        // Prefer selecting the second node for joint mismatch (usually adapter/head) or first node
         const targetId = issue.nodeIds[issue.nodeIds.length - 1];
         selectOnlyNode(targetId);
       }
@@ -297,6 +299,36 @@ export function App() {
 
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
+
+      // Zoom keyboard shortcuts
+      if (mod && (e.key === '=' || e.key === '+')) {
+        e.preventDefault();
+        const cur = useCanvasStore.getState().viewport;
+        setViewport(stepZoomCentered(cur, 'in', window.innerWidth, window.innerHeight));
+        return;
+      }
+      if (mod && e.key === '-') {
+        e.preventDefault();
+        const cur = useCanvasStore.getState().viewport;
+        setViewport(stepZoomCentered(cur, 'out', window.innerWidth, window.innerHeight));
+        return;
+      }
+      if (mod && e.key === '0') {
+        e.preventDefault();
+        const cur = useCanvasStore.getState().viewport;
+        setViewport(zoomAroundPoint(cur, 1, window.innerWidth / 2, window.innerHeight / 2));
+        return;
+      }
+      if (e.shiftKey && e.code === 'Digit1') {
+        e.preventDefault();
+        fitViewToBounds();
+        return;
+      }
+      if (e.shiftKey && e.code === 'Digit2') {
+        e.preventDefault();
+        fitViewToSelection();
+        return;
+      }
 
       if (mod && key === 'z') {
         e.preventDefault();
@@ -358,52 +390,67 @@ export function App() {
     clearSelection,
     setHighlight,
     rotateSelected,
+    setViewport,
+    fitViewToBounds,
+    fitViewToSelection,
   ]);
 
-  const quickDistillation = TEMPLATES.find((t) => t.id === 'simple-distillation')!;
+  const quickSteam = TEMPLATES.find((t) => t.id === 'steam-distillation')!;
+  const quickBio = TEMPLATES.find((t) => t.id === 'aerobic-bioreactor')!;
   const quickPlant = TEMPLATES.find((t) => t.id === 'unit-ops-plant')!;
   const quickChallenge = TEMPLATES.find((t) => t.id === 'didactic-challenge')!;
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-slate-50">
+    <div className="relative h-screen w-screen overflow-hidden bg-slate-50 dark:bg-slate-950">
       <LabCanvas svgRef={svgRef} />
 
       {nodes.length === 0 && annotations.length === 0 && (
         <div className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center p-4">
-          <div className="pointer-events-auto max-w-md rounded-2xl border border-slate-200/90 bg-white/92 p-6 text-center shadow-lg backdrop-blur">
+          <div className="pointer-events-auto max-w-md rounded-2xl border border-slate-200/90 bg-white/94 p-6 text-center shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/94">
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-600 to-teal-500 text-white shadow-sm">
               <FlaskConical className="h-5 w-5" />
             </div>
-            <h1 className="mt-3 text-base font-bold text-slate-900">Bienvenido a LabSiHub</h1>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-              Arrastrá cualquiera de los 55+ equipos desde el catálogo, encastrá esmerilados ASTM/ISO con imán o conectá mangueras haciendo clic o arrastrando entre puertos.
+            <h1 className="mt-3 text-base font-bold text-slate-900 dark:text-white">
+              Bienvenido a LabSiHub
+            </h1>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              {CATALOG_DEFS.length} equipos paramétricos (vidrio, plástico, cerámica e ISO 10628) y{' '}
+              {TEMPLATES.length} plantillas listas para clases, guías e informes.
             </p>
             <div className="mt-4 space-y-1.5 text-left">
               <p className="text-center text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                O comenzá con una plantilla editable
+                Accesos rápidos a plantillas
               </p>
               <button
                 type="button"
-                onClick={() => handleLoadTemplate(quickDistillation, false)}
-                className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-left text-xs font-semibold text-slate-800 transition hover:border-sky-400 hover:bg-sky-50/50"
+                onClick={() => handleLoadTemplate(quickSteam, false)}
+                className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-left text-xs font-semibold text-slate-800 transition hover:border-sky-400 hover:bg-sky-50/50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-sky-500"
               >
-                <FlaskConical className="h-4 w-4 shrink-0 text-sky-600" />
-                <span>Destilación simple (Laboratorio clásico)</span>
+                <Wind className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                <span>Destilación por arrastre de vapor</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLoadTemplate(quickBio, false)}
+                className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-left text-xs font-semibold text-slate-800 transition hover:border-emerald-400 hover:bg-emerald-50/50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-emerald-500"
+              >
+                <Dna className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span>Biorreactor agitado aerobio (STR)</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleLoadTemplate(quickPlant, false)}
-                className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-left text-xs font-semibold text-slate-800 transition hover:border-violet-400 hover:bg-violet-50/50"
+                className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-left text-xs font-semibold text-slate-800 transition hover:border-violet-400 hover:bg-violet-50/50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-violet-500"
               >
-                <Factory className="h-4 w-4 shrink-0 text-violet-600" />
+                <Factory className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" />
                 <span>Proceso: Intercambiador + Reactor + Columna</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleLoadTemplate(quickChallenge, true)}
-                className="flex w-full items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50/60 px-3.5 py-2 text-left text-xs font-semibold text-amber-900 transition hover:border-amber-400 hover:bg-amber-50"
+                className="flex w-full items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50/60 px-3.5 py-2 text-left text-xs font-semibold text-amber-900 transition hover:border-amber-400 hover:bg-amber-50 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
               >
-                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                 <span>Desafío de clase: ¡Encontrá los 3 errores!</span>
               </button>
             </div>
@@ -444,7 +491,12 @@ export function App() {
         onSaveSelectionAsCustom={handleSaveSelectionAsCustom}
       />
 
-      <BottomBar onFitView={() => fitViewToBounds()} />
+      <MiniMap rightOffsetPx={rightTab ? 332 : 12} />
+
+      <BottomBar
+        onFitView={() => fitViewToBounds()}
+        onFitSelection={fitViewToSelection}
+      />
 
       <CustomEquipmentModal
         open={customModalOpen}

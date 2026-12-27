@@ -12,6 +12,7 @@ import {
   type Rect,
 } from '../../engine/geometry';
 import { computeConnectionRoute } from '../../engine/routing';
+import { computeWheelZoom } from '../../engine/zoom';
 import {
   canConnectWithTubing,
   detectPhysicalMates,
@@ -241,16 +242,8 @@ export const LabCanvas: React.FC<LabCanvasProps> = ({ svgRef }) => {
       if (!rect) return;
       const mouseX = e.clientX - rect.left;
       const mouseY = e.clientY - rect.top;
-
-      const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
-      const nextZoom = Math.min(3, Math.max(0.25, viewport.zoom * factor));
-      const worldX = (mouseX - viewport.x) / viewport.zoom;
-      const worldY = (mouseY - viewport.y) / viewport.zoom;
-      setViewport({
-        zoom: nextZoom,
-        x: mouseX - worldX * nextZoom,
-        y: mouseY - worldY * nextZoom,
-      });
+      const next = computeWheelZoom(viewport, e.deltaY, e.ctrlKey, mouseX, mouseY);
+      setViewport(next);
     },
     [svgRef, viewport, setViewport],
   );
@@ -1050,7 +1043,7 @@ export const LabCanvas: React.FC<LabCanvasProps> = ({ svgRef }) => {
         e.dataTransfer.dropEffect = 'copy';
       }}
       onDrop={handleDrop}
-      className="relative h-screen w-screen overflow-hidden bg-slate-50"
+      className="relative h-screen w-screen overflow-hidden bg-slate-50 transition-colors dark:bg-slate-950"
     >
       <svg
         ref={svgRef}
@@ -1075,7 +1068,7 @@ export const LabCanvas: React.FC<LabCanvasProps> = ({ svgRef }) => {
               cx={1}
               cy={1}
               r={Math.max(0.9, 1.15 * Math.min(1.2, viewport.zoom))}
-              fill="#cbd5e1"
+              fill="var(--lab-grid-dot)"
             />
           </pattern>
           <pattern
@@ -1089,7 +1082,7 @@ export const LabCanvas: React.FC<LabCanvasProps> = ({ svgRef }) => {
             <path
               d={`M ${gridStep} 0 L 0 0 0 ${gridStep}`}
               fill="none"
-              stroke="#e2e8f0"
+              stroke="var(--lab-grid-line)"
               strokeWidth={1}
             />
           </pattern>
@@ -1376,9 +1369,8 @@ export const LabCanvas: React.FC<LabCanvasProps> = ({ svgRef }) => {
                       width={node.label.length * 6.8 + 14}
                       height={16}
                       rx={5}
-                      fill="#ffffff"
-                      fillOpacity={0.86}
-                      stroke="#cbd5e1"
+                      fill="var(--lab-label-bg)"
+                      stroke="var(--lab-label-border)"
                       strokeWidth={0.8}
                     />
                     <text
@@ -1387,7 +1379,7 @@ export const LabCanvas: React.FC<LabCanvasProps> = ({ svgRef }) => {
                       textAnchor="middle"
                       fontSize={10.5}
                       fontWeight={600}
-                      fill="#1e293b"
+                      fill="var(--lab-text)"
                     >
                       {node.label}
                     </text>

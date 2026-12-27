@@ -119,7 +119,7 @@ export function bomToCsv(items: BomItem[]): string {
 
 export interface ExportSvgOptions {
   padding?: number;
-  background: 'white' | 'transparent' | 'paper';
+  background: 'white' | 'transparent' | 'paper' | 'dark';
   includeGrid?: boolean;
 }
 
@@ -161,7 +161,13 @@ export function buildStandaloneSvgString(
     bgRect.setAttribute('y', String(vy));
     bgRect.setAttribute('width', String(vw));
     bgRect.setAttribute('height', String(vh));
-    bgRect.setAttribute('fill', options.background === 'paper' ? '#f8fafc' : '#ffffff');
+    const fill =
+      options.background === 'dark'
+        ? '#0b1120'
+        : options.background === 'paper'
+          ? '#f8fafc'
+          : '#ffffff';
+    bgRect.setAttribute('fill', fill);
     const defs = clone.querySelector('defs');
     if (defs && defs.nextSibling) {
       clone.insertBefore(bgRect, defs.nextSibling);
@@ -170,9 +176,17 @@ export function buildStandaloneSvgString(
     }
   }
 
-  // Embed clean font & stroke styling for standalone viewing
+  // Embed clean font & theme variables so standalone SVG/PNG export renders crisp regardless of UI dark mode
+  const isDarkExport = options.background === 'dark';
   const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
   styleEl.textContent = `
+    :root {
+      --lab-stroke: ${isDarkExport ? '#e2e8f0' : '#1e293b'};
+      --lab-metal-stroke: ${isDarkExport ? '#cbd5e1' : '#334155'};
+      --lab-text: ${isDarkExport ? '#f1f5f9' : '#1e293b'};
+      --lab-label-bg: ${isDarkExport ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.9)'};
+      --lab-label-border: ${isDarkExport ? '#334155' : '#cbd5e1'};
+    }
     text { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
   `;
   const defs = clone.querySelector('defs');

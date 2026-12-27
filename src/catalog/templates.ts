@@ -1,10 +1,11 @@
 import type { TemplateDef } from '../types/scene';
+import { EXTRA_TEMPLATES } from './templatesExtra';
 
-export const TEMPLATES: TemplateDef[] = [
+const BASE_TEMPLATES: TemplateDef[] = [
   {
     id: 'simple-distillation',
     name: 'Destilación simple',
-    category: 'laboratorio',
+    category: 'destilacion',
     description:
       'Montaje clásico con balón calefaccionado, cabezal de 3 vías, termómetro, refrigerante Liebig en contracorriente y colector.',
     badge: 'Clásico',
@@ -218,7 +219,7 @@ export const TEMPLATES: TemplateDef[] = [
   {
     id: 'fractional-distillation',
     name: 'Destilación fraccionada',
-    category: 'laboratorio',
+    category: 'destilacion',
     description:
       'Incluye columna Vigreux intercalada entre el balón y el cabezal para separar mezclas con puntos de ebullición cercanos.',
     badge: 'Vigreux',
@@ -1386,3 +1387,5 @@ export const TEMPLATES: TemplateDef[] = [
     },
   },
 ];
+
+export const TEMPLATES: TemplateDef[] = [...BASE_TEMPLATES, ...EXTRA_TEMPLATES];

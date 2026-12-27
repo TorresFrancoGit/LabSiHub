@@ -117,15 +117,15 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const infos = issues.filter((i) => i.severity === 'info');
 
   const renderHeaderTabs = () => (
-    <div className="flex items-center justify-between gap-1 border-b border-slate-100 bg-slate-50/70 p-1.5">
+    <div className="flex items-center justify-between gap-1 border-b border-slate-100 bg-slate-50/70 p-1.5 dark:border-slate-800 dark:bg-slate-950/60">
       <div className="grid flex-1 grid-cols-2 gap-1">
         <button
           type="button"
           onClick={() => onChangeTab('inspector')}
           className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition ${
             effectiveTab === 'inspector'
-              ? 'bg-white text-sky-700 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-white text-sky-700 shadow-xs dark:bg-slate-800 dark:text-sky-400'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -136,8 +136,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           onClick={() => onChangeTab('validation')}
           className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition ${
             effectiveTab === 'validation'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
           <span>Validación</span>
@@ -170,7 +170,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   // Validation Drawer View
   if (effectiveTab === 'validation') {
     return (
-      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-80 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur">
+      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-80 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/95 dark:text-slate-100">
         {renderHeaderTabs()}
         <div className="border-b border-slate-100 px-3.5 py-2">
           <p className="text-[11px] font-medium text-slate-500">
@@ -265,7 +265,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   // Empty Inspector state (when opened manually with nothing selected)
   if (totalSelected === 0) {
     return (
-      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur">
+      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/95 dark:text-slate-100">
         {renderHeaderTabs()}
         <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
           <SlidersHorizontal className="h-7 w-7 text-slate-300" />
@@ -434,7 +434,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     };
 
     return (
-      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur">
+      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/95 dark:text-slate-100">
         {renderHeaderTabs()}
         <div className="border-b border-slate-100 px-3.5 py-2">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600">
@@ -616,7 +616,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     if (!conn) return null;
 
     return (
-      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur">
+      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/95 dark:text-slate-100">
         {renderHeaderTabs()}
         <div className="border-b border-slate-100 px-3.5 py-2">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600">
@@ -722,7 +722,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     if (!ann) return null;
 
     return (
-      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur">
+      <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/95 dark:text-slate-100">
         {renderHeaderTabs()}
         <div className="border-b border-slate-100 px-3.5 py-2">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600">
@@ -817,7 +817,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
   // Multi-selection Panel
   return (
-    <aside className="fixed right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur">
+    <aside className="fixed right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/95 dark:text-slate-100">
       {renderHeaderTabs()}
       <div className="p-3.5">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600">

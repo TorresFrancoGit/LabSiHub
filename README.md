@@ -2,32 +2,29 @@
 
 Aplicación web local-first (**React + Vite + TypeScript**) para diseñar, simular visualmente y validar montajes de laboratorio y diagramas de operaciones unitarias en un lienzo libre inspirado en Excalidraw.
 
+🌐 **Producción:** https://labsihub.vercel.app
+
 ## Características principales
 
-- **Lienzo vectorial infinito (SVG técnico *smooth*):** pan y zoom centrados en el cursor, selección múltiple, agrupación, capas, rotación directa sobre el lienzo, anotaciones redimensionables, historial Undo/Redo y persistencia automática en `localStorage`.
-- **Catálogo completo y paramétrico (55+ equipos, 100+ variantes) en 6 categorías:**
-  - *Vidriería básica y volumétrica:* balón de fondo redondo (1–3 bocas), Erlenmeyer, vaso de precipitados, probeta, bureta, matraz aforado, pipetas (aforada/graduada/Pasteur/micropipeta), Kitasato, embudos (simple, Büchner, Hirsch, decantación bifásico), frascos GL45/ámbar/piseta, cápsulas/crisoles/cristalizador/Petri, desecador, tubos y tapones.
-  - *Destilación, síntesis y extracción:* refrigerantes (Liebig, Allihn, Graham, Dimroth, dedo frío), columnas de fraccionamiento (Vigreux, rellena, platos), cabezales/adaptadores (3 vías, Claisen, alargadera de vacío, splash head, reductor/ampliador), Soxhlet, Dean-Stark, embudo de adición compensado, línea Schlenk, matraz Schlenk, Kjeldahl, tubo desecador y rotavapor.
-  - *Filtración, cromatografía y trampas:* columna Flash, cámara TLC, trampa fría/Dewar criogénico, frasco lavador Drechsel, burbujeador de aceite y centrífuga de laboratorio.
-  - *Soportes, calor y suministros:* soporte universal, pinzas/aros, manta calefactora, plancha agitadora, mechero Bunsen, baño térmico, baño de hielo, agitador mecánico superior, termómetro/sonda digital, bomba de vacío, toma de agua, cilindros de gas con manorreductor, trípode y Lab Jack.
-  - *Medición, analítica y seguridad:* balanza analítica, pH-metro/conductímetro, espectrofotómetro UV-Vis, cromatógrafo GC/HPLC, estufa, mufla, autoclave y campana de extracción.
-  - *Operaciones unitarias (ISO 10628):* columna de destilación/absorción, intercambiadores de calor (carcasa y tubos, placas, doble tubo, aeroenfriador), reactores (CSTR, Batch, PFR, lecho fijo, lecho fluidizado), bombas/compresores/eyectores, válvulas, tanques/flash/esféricos/silos, ciclón, filtro prensa, centrífuga, secadores, evaporador, cristalizador, torre de enfriamiento, horno/caldera, molino/trituradora/tamiz, unidad de membranas RO/UF, mezclador/transportadores e instrumentación P&ID.
-- **Compatibilidad real y validación didáctica:**
-  - Esmerilados **ASTM E-676** (`14/20`, `19/22`, `24/40`, `29/42`, `34/45`), **ISO 383 / DIN 12242** (`10/19`, `14/23`, `19/26`, `24/29`, `29/32`), **esféricos** (`S18/9`, `S28/15`) y boca lisa.
-  - Encastre magnético con diagnóstico en 3 niveles (compatible, alerta por distinta norma de longitud ASTM vs ISO, incompatible), adaptadores reductores reales, agua en contracorriente en refrigerantes, alerta de sistema cerrado bajo calentamiento, bloqueo por vacío en embudos, trampa fría en vacío y manorreductor en cilindros de gas.
-- **Piezas no tradicionales:** constructor visual de SVG con colocación de puertos por clic y guardado de selecciones compuestas en *Propias*.
-- **Utilidades docentes y exportación:** 10 plantillas editables (incluyendo desafío didáctico con errores), lista automática de materiales (BOM en Markdown/CSV), exportación a **SVG**, **PNG (1x–3x)** y proyectos **`.labsihub.json`**.
+- **Lienzo vectorial infinito (SVG técnico *smooth*) con Modo Claro y Modo Oscuro:**
+  - Tema claro/oscuro persistente con tokens SVG adaptativos y exportación independiente de fondo (blanco, papel técnico, oscuro o transparente).
+  - **Sistema de zoom avanzado (15 % – 400 %):** zoom suave al cursor y gestos de trackpad, botones centrados, popover con slider y presets (`25 %`–`300 %`), atajos (`Ctrl+`, `Ctrl-`, `Ctrl+0`, `Shift+1` encuadrar todo, `Shift+2` encuadrar selección) y **mini-mapa interactivo** de navegación.
+  - Selección múltiple, agrupación, capas, rotación directa sobre el lienzo, anotaciones redimensionables, historial Undo/Redo y autoguardado en `localStorage`.
+- **Catálogo exhaustivo y paramétrico (80+ equipos, 150+ variantes) en vidrio, plástico (PP/HDPE/PTFE), cerámica/porcelana, metal, bioprocesos e ISO 10628:**
+  - *Vidriería básica, plásticos y cerámica:* balón fondo redondo (1–3 bocas), Erlenmeyer, vaso, probeta, bureta, matraz aforado, pipetas (aforada/Mohr/Pasteur/micropipeta), Kitasato, embudos (simple/Büchner/Hirsch/decantación), frascos GL45/ámbar/piseta, gotero/pesafiltro, cápsula/crisol/cristalizador/Petri, desecador, tubo de Thiele, picnómetro/viscosímetro de Ostwald, jeringa de gases, gradilla con tubos, bidón HDPE con canilla, tubos Falcon/Eppendorf, vaso/crisol/buzo PTFE, jarra PP, mortero con pilón y placa de toque de porcelana.
+  - *Destilación, síntesis y extracción:* refrigerantes (Liebig, Allihn, Graham, Dimroth, dedo frío), columnas de fraccionamiento (Vigreux, rellena, platos), cabezales/adaptadores (3 vías, Claisen, alargadera de vacío, splash head, reductor/ampliador), cabezal camino corto, aparato Clevenger, generador de vapor, sublimador al vacío, Soxhlet, Dean-Stark, embudo de adición compensado, línea Schlenk, matraz Schlenk, Kjeldahl, tubo desecador y rotavapor.
+  - *Filtración, cromatografía y trampas:* columna Flash, cámara TLC, trampa fría/Dewar, frasco Drechsel, burbujeador de aceite, aparato de Kipp, filtro de jeringa/vial HPLC, crisol Gooch y centrífuga de laboratorio.
+  - *Soportes, calor, suministros y analítica:* soporte universal, pinzas/aros, manta, plancha agitadora, mechero Bunsen, baño térmico, baño de hielo, agitador mecánico superior, termómetro/sonda digital, bomba de vacío, toma de agua, cilindros de gas con manorreductor, trípode, Lab Jack, espátula/barquilla/pinza/propipeta, balanza analítica, pH-metro, espectrofotómetro UV-Vis, GC/HPLC, campana, estufa, mufla y autoclave.
+  - *Biorreactores y operaciones unitarias (ISO 10628):* biorreactores (STR aerobio, Airlift, fotobiorreactor), filtro estéril 0,22 µm, columna de destilación/absorción, columna de extracción L-L, columna de adsorción/resinas, intercambiadores de calor (carcasa/tubos, placas, doble tubo, aeroenfriador), reactores (CSTR, Batch, PFR, lecho fijo, lecho fluidizado), bombas/compresores/eyectores, válvulas, tanques/flash/esféricos/silos, ciclón, filtro prensa, filtro de mangas/scrubber/ESP, clarificador, centrífuga, secadores (rotatorio/spray), evaporador, cristalizador, torre de enfriamiento, horno/caldera, molino/trituradora/tamiz, membranas RO/UF, mezclador/cinta/tornillo, divisor/trampa de vapor, extrusora e instrumentación P&ID.
+- **40 plantillas fijas editables** clasificadas por *Destilaciones* (simple, fraccionada, arrastre de vapor, vacío, camino corto, Clevenger, extractiva, Flash), *Laboratorio y síntesis*, *Biorreactores*, *Operaciones unitarias* y *Desafíos didácticos*.
+- **Compatibilidad real y validación didáctica:** esmerilados **ASTM E-676**, **ISO 383/DIN 12242** y **esféricos** con alertas en 3 niveles, adaptadores reductores, contracorriente en refrigerantes, sistema cerrado bajo calentamiento, bloqueo por vacío en embudos, trampa fría y manorreductor.
+- **Piezas no tradicionales y exportación:** constructor visual de SVG con puertos por clic, guardado de selecciones compuestas, lista automática de materiales (BOM en Markdown/CSV) y exportación a **SVG**, **PNG (1x–3x)** y **`.labsihub.json`**.
 
-## Desarrollo local
+## Desarrollo y pruebas
 
 ```bash
 npm install
-npm run dev
-```
-
-## Pruebas y build
-
-```bash
 npm test
+npm run dev
 npm run build
 ```
