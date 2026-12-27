@@ -13,6 +13,7 @@ import { MEASUREMENT_ENTRIES } from './measurement';
 import { PROCESS_OPS_ENTRIES } from './processOps';
 import { PROCESS_OPS_EXTRA_ENTRIES } from './processOpsExtra';
 import { BIOPROCESS_OPS_ENTRIES } from './bioprocessOps';
+import { EXTENDED_EQUIPMENT_ENTRIES } from './extendedEquipment';
 import { GLASS_STROKE } from './svgPrimitives';
 
 export const ALL_CATALOG_ENTRIES: EquipmentRendererEntry[] = [
@@ -29,6 +30,7 @@ export const ALL_CATALOG_ENTRIES: EquipmentRendererEntry[] = [
   ...PROCESS_OPS_ENTRIES,
   ...PROCESS_OPS_EXTRA_ENTRIES,
   ...BIOPROCESS_OPS_ENTRIES,
+  ...EXTENDED_EQUIPMENT_ENTRIES,
 ];
 
 const ENTRY_MAP = new Map<string, EquipmentRendererEntry>(
@@ -80,12 +82,14 @@ export function renderEquipmentGraphics(
             const size = cEntry.def.getSize(child.params);
             const cx = (size.width * child.scale) / 2;
             const cy = (size.height * child.scale) / 2;
+            const sx = child.flipX ? -child.scale : child.scale;
+            const sy = child.flipY ? -child.scale : child.scale;
+            const tx = child.flipX ? size.width * child.scale : 0;
+            const ty = child.flipY ? size.height * child.scale : 0;
             const transform = [
               `translate(${child.x}, ${child.y})`,
               `rotate(${child.rotation}, ${cx}, ${cy})`,
-              child.flipX
-                ? `translate(${size.width * child.scale}, 0) scale(-${child.scale}, ${child.scale})`
-                : `scale(${child.scale})`,
+              `translate(${tx}, ${ty}) scale(${sx}, ${sy})`,
             ].join(' ');
             return (
               <g key={child.id} transform={transform}>

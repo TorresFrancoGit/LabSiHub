@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   FlipHorizontal2,
+  FlipVertical2,
   Group,
   Info,
   RotateCcw,
@@ -19,9 +20,11 @@ import {
   X,
 } from 'lucide-react';
 import { getCatalogDef } from '../../catalog/registry';
+import { getNodeWorldBounds } from '../../engine/geometry';
 import { es } from '../../i18n/es';
 import { useCanvasStore } from '../../store/useCanvasStore';
 import type {
+  EquipmentNode,
   FluidType,
   ParamSchemaField,
   RouteStyle,
@@ -87,6 +90,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
   const rotateSelected = useCanvasStore((s) => s.rotateSelected);
   const flipSelectedX = useCanvasStore((s) => s.flipSelectedX);
+  const flipSelectedY = useCanvasStore((s) => s.flipSelectedY);
   const reorderSelected = useCanvasStore((s) => s.reorderSelected);
   const duplicateSelected = useCanvasStore((s) => s.duplicateSelected);
   const deleteSelected = useCanvasStore((s) => s.deleteSelected);
@@ -97,6 +101,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     () => Object.fromEntries(customEquipment.map((c) => [c.id, c])),
     [customEquipment],
   );
+
+  const boundsLookup = (n: EquipmentNode) => getNodeWorldBounds(n, getCatalogDef, customMap);
 
   const totalSelected =
     selectedNodeIds.length + selectedConnectionIds.length + selectedAnnotationIds.length;
@@ -504,12 +510,12 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 onChange={(e) => updateNode(node.id, { rotation: Number(e.target.value) }, false)}
                 className="h-1.5 w-full cursor-pointer accent-sky-600"
               />
-              <div className="grid grid-cols-5 gap-1 pt-0.5">
+              <div className="grid grid-cols-4 gap-1 pt-0.5">
                 <button
                   type="button"
                   onClick={() => rotateSelected(-30)}
                   title="Rotar -30°"
-                  className="flex items-center justify-center rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                  className="flex items-center justify-center rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <RotateCcw className="h-3 w-3" />
                 </button>
@@ -517,14 +523,15 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   type="button"
                   onClick={() => updateNode(node.id, { rotation: 300 })}
                   title="Ángulo refrigerante (-60°)"
-                  className="rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                  className="rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   -60°
                 </button>
                 <button
                   type="button"
-                  onClick={() => updateNode(node.id, { rotation: 0 })}
-                  className="rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                  onClick={() => updateNode(node.id, { rotation: 0, flipX: false, flipY: false })}
+                  title="Restablecer orientación (0° sin espejado)"
+                  className="rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   0°
                 </button>
@@ -532,21 +539,37 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   type="button"
                   onClick={() => rotateSelected(30)}
                   title="Rotar +30°"
-                  className="flex items-center justify-center rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                  className="flex items-center justify-center rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <RotateCw className="h-3 w-3" />
                 </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 pt-1">
                 <button
                   type="button"
-                  onClick={flipSelectedX}
-                  title="Espejar horizontalmente"
-                  className={`flex items-center justify-center rounded-md border py-1 text-[10px] ${
+                  onClick={() => flipSelectedX(boundsLookup)}
+                  title="Espejar horizontalmente (atajo X)"
+                  className={`flex items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11px] font-semibold transition ${
                     node.flipX
-                      ? 'border-sky-400 bg-sky-50 text-sky-700'
-                      : 'border-slate-200 text-slate-700 hover:bg-slate-100'
+                      ? 'border-sky-400 bg-sky-50 text-sky-700 dark:border-sky-500 dark:bg-sky-950/60 dark:text-sky-300'
+                      : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
                   }`}
                 >
-                  <FlipHorizontal2 className="h-3 w-3" />
+                  <FlipHorizontal2 className="h-3.5 w-3.5" />
+                  Espejar H
+                </button>
+                <button
+                  type="button"
+                  onClick={() => flipSelectedY(boundsLookup)}
+                  title="Espejar verticalmente (atajo Y)"
+                  className={`flex items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11px] font-semibold transition ${
+                    node.flipY
+                      ? 'border-sky-400 bg-sky-50 text-sky-700 dark:border-sky-500 dark:bg-sky-950/60 dark:text-sky-300'
+                      : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <FlipVertical2 className="h-3.5 w-3.5" />
+                  Espejar V
                 </button>
               </div>
             </div>
@@ -827,11 +850,33 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           {totalSelected} elemento(s) seleccionados
         </h2>
         <div className="mt-3 space-y-2">
+          {selectedNodeIds.length > 0 && (
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => flipSelectedX(boundsLookup)}
+                title="Espejar selección horizontalmente (X)"
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <FlipHorizontal2 className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                Espejar H
+              </button>
+              <button
+                type="button"
+                onClick={() => flipSelectedY(boundsLookup)}
+                title="Espejar selección verticalmente (Y)"
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <FlipVertical2 className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                Espejar V
+              </button>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={groupSelected}
-              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               <Group className="h-3.5 w-3.5" />
               Agrupar
@@ -839,7 +884,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             <button
               type="button"
               onClick={ungroupSelected}
-              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               <Ungroup className="h-3.5 w-3.5" />
               Desagrupar

@@ -1,5 +1,6 @@
 import type { TemplateDef } from '../types/scene';
 import { EXTRA_TEMPLATES } from './templatesExtra';
+import { MORE_TEMPLATES } from './templatesMore';
 
 const BASE_TEMPLATES: TemplateDef[] = [
   {
@@ -1388,4 +1389,16 @@ const BASE_TEMPLATES: TemplateDef[] = [
   },
 ];
 
-export const TEMPLATES: TemplateDef[] = [...BASE_TEMPLATES, ...EXTRA_TEMPLATES];
+function withInferredDifficulty(tpl: TemplateDef): TemplateDef {
+  if (tpl.difficulty) return tpl;
+  const count = tpl.scene.nodes.length;
+  const difficulty: NonNullable<TemplateDef['difficulty']> =
+    count <= 5 ? 'simple' : count <= 8 ? 'media' : 'compleja';
+  return { ...tpl, difficulty };
+}
+
+export const TEMPLATES: TemplateDef[] = [
+  ...MORE_TEMPLATES,
+  ...BASE_TEMPLATES,
+  ...EXTRA_TEMPLATES,
+].map(withInferredDifficulty);

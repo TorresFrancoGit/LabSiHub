@@ -157,7 +157,8 @@ export interface CanvasStore {
   deleteSelected: () => void;
   duplicateSelected: () => void;
   rotateSelected: (deltaDeg: number) => void;
-  flipSelectedX: () => void;
+  flipSelectedX: (boundsLookup?: (node: EquipmentNode) => { x: number; y: number; width: number; height: number }) => void;
+  flipSelectedY: (boundsLookup?: (node: EquipmentNode) => { x: number; y: number; width: number; height: number }) => void;
   reorderSelected: (direction: 'front' | 'back' | 'forward' | 'backward') => void;
   groupSelected: () => void;
   ungroupSelected: () => void;
@@ -318,6 +319,7 @@ export const useCanvasStore = create<CanvasStore>((set, get) => {
         y,
         rotation: 0,
         flipX: false,
+        flipY: false,
         scale: 1,
         zIndex: nextZ(s.nodes, s.annotations),
         label,
@@ -629,14 +631,78 @@ export const useCanvasStore = create<CanvasStore>((set, get) => {
       persistCurrent();
     },
 
-    flipSelectedX: () => {
+    flipSelectedX: (boundsLookup) => {
       const s = get();
       if (s.selectedNodeIds.length === 0) return;
       get().pushHistory();
+      const selected = s.nodes.filter((n) => s.selectedNodeIds.includes(n.id));
+      let groupCenterX: number | null = null;
+      if (selected.length > 1 && boundsLookup) {
+        let minX = Infinity;
+        let maxX = -Infinity;
+        for (const n of selected) {
+          const b = boundsLookup(n);
+          minX = Math.min(minX, b.x);
+          maxX = Math.max(maxX, b.x + b.width);
+        }
+        groupCenterX = (minX + maxX) / 2;
+      }
+
       set({
-        nodes: s.nodes.map((n) =>
-          s.selectedNodeIds.includes(n.id) ? { ...n, flipX: !n.flipX } : n,
-        ),
+        nodes: s.nodes.map((n) => {
+          if (!s.selectedNodeIds.includes(n.id)) return n;
+          const nextRot = (360 - n.rotation) % 360;
+          if (groupCenterX !== null && boundsLookup) {
+            const b = boundsLookup(n);
+            const nodeCx = b.x + b.width / 2;
+            const mirroredCx = 2 * groupCenterX - nodeCx;
+            return {
+              ...n,
+              x: Math.round(n.x + (mirroredCx - nodeCx)),
+              rotation: nextRot,
+              flipX: !n.flipX,
+            };
+          }
+          return { ...n, rotation: nextRot, flipX: !n.flipX };
+        }),
+      });
+      persistCurrent();
+    },
+
+    flipSelectedY: (boundsLookup) => {
+      const s = get();
+      if (s.selectedNodeIds.length === 0) return;
+      get().pushHistory();
+      const selected = s.nodes.filter((n) => s.selectedNodeIds.includes(n.id));
+      let groupCenterY: number | null = null;
+      if (selected.length > 1 && boundsLookup) {
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (const n of selected) {
+          const b = boundsLookup(n);
+          minY = Math.min(minY, b.y);
+          maxY = Math.max(maxY, b.y + b.height);
+        }
+        groupCenterY = (minY + maxY) / 2;
+      }
+
+      set({
+        nodes: s.nodes.map((n) => {
+          if (!s.selectedNodeIds.includes(n.id)) return n;
+          const nextRot = (360 - n.rotation) % 360;
+          if (groupCenterY !== null && boundsLookup) {
+            const b = boundsLookup(n);
+            const nodeCy = b.y + b.height / 2;
+            const mirroredCy = 2 * groupCenterY - nodeCy;
+            return {
+              ...n,
+              y: Math.round(n.y + (mirroredCy - nodeCy)),
+              rotation: nextRot,
+              flipY: !n.flipY,
+            };
+          }
+          return { ...n, rotation: nextRot, flipY: !n.flipY };
+        }),
       });
       persistCurrent();
     },

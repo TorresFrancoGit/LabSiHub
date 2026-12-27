@@ -70,6 +70,68 @@ export function validateScene(
         nodeIds: [mate.portA.nodeId, mate.portB.nodeId],
         connectionIds: [],
       });
+    } else if (mate.kind === 'ground-joint' && mate.angleMismatch) {
+      issues.push({
+        id: `joint-angle-${mate.portA.nodeId}-${mate.portB.nodeId}-${mate.portA.id}`,
+        severity: 'warning',
+        code: 'JOINT_ANGLE_MISMATCH',
+        title: 'Ángulo de acople físicamente desalineado',
+        message: `Los esmerilados entre ${nameOf(mate.portA.nodeId)} y ${nameOf(mate.portB.nodeId)} no están enfrentados en eje.`,
+        tip: 'Rotá o espejá una de las piezas para alinear los conos coaxialmente, o intercalá un adaptador angular (codo 75° / cabezal).',
+        nodeIds: [mate.portA.nodeId, mate.portB.nodeId],
+        connectionIds: [],
+      });
+    }
+  }
+
+  // 1b. Gravity & Orientation Physics Checks (inverted open vessels spilling liquid & uphill distillation condenser!)
+  for (const node of nodes) {
+    const def = lookup(node.type);
+    const normRot = ((node.rotation % 360) + 360) % 360;
+    const isUpsideDown = Boolean(node.flipY) !== (normRot >= 115 && normRot <= 245);
+
+    // Open vessel with liquid inverted -> gravity spill!
+    if (
+      def?.meta?.isVessel &&
+      def?.meta?.isOpenTop &&
+      isUpsideDown &&
+      (node.params.liquidLevel ?? 0) > 0 &&
+      !node.params.hasStopper
+    ) {
+      issues.push({
+        id: `gravity-spill-${node.id}`,
+        severity: 'warning',
+        code: 'VESSEL_INVERTED_SPILL',
+        title: 'Derrame por gravedad (recipiente invertido)',
+        message: `${nameOf(node.id)} contiene líquido (${node.params.liquidLevel} %) pero está invertido con la boca abierta.`,
+        tip: 'Volvé a enderezarlo (espejar verticalmente o rotar a 0°) o vaciá el líquido si representa un equipo en secado.',
+        nodeIds: [node.id],
+        connectionIds: [],
+      });
+    }
+
+    // Inclined distillation condenser sloping UPHILL from inlet to outlet -> condensate flows backwards!
+    if (node.type === 'condenser') {
+      const ports = graph.portsByNode.get(node.id) ?? [];
+      const topP = ports.find((p) => p.id === 'top');
+      const botP = ports.find((p) => p.id === 'bottom');
+      if (topP && botP && botP.worldY < topP.worldY - 14) {
+        // Check if it is mated at both ends (distillation configuration, not vertical reflux)
+        const topMated = graph.occupiedPorts.has(portKey(node.id, 'top'));
+        const botMated = graph.occupiedPorts.has(portKey(node.id, 'bottom'));
+        if (topMated && botMated) {
+          issues.push({
+            id: `condenser-uphill-${node.id}`,
+            severity: 'warning',
+            code: 'CONDENSER_SLOPE_REVERSED',
+            title: 'Pendiente del refrigerante invertida (flujo contra gravedad)',
+            message: `En ${nameOf(node.id)}, la salida inferior está más alta que la entrada superior, impidiendo que el destilado escurra por gravedad.`,
+            tip: 'Rotá o espejá el refrigerante para que el condensado descienda suavemente hacia el colector.',
+            nodeIds: [node.id],
+            connectionIds: [],
+          });
+        }
+      }
     }
   }
 

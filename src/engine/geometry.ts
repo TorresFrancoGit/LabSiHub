@@ -81,8 +81,9 @@ export function localToWorldPoint(
   baseSize: Size,
 ): { x: number; y: number } {
   const fx = node.flipX ? baseSize.width - localX : localX;
+  const fy = node.flipY ? baseSize.height - localY : localY;
   const sx = fx * node.scale;
-  const sy = localY * node.scale;
+  const sy = fy * node.scale;
   const cx = (baseSize.width * node.scale) / 2;
   const cy = (baseSize.height * node.scale) / 2;
   const dx = sx - cx;
@@ -97,8 +98,19 @@ export function localToWorldPoint(
 }
 
 export function localToWorldAngle(node: EquipmentNode, localAngle: number): number {
-  const flipped = node.flipX ? 180 - localAngle : localAngle;
-  return normalizeAngle(flipped + node.rotation);
+  const rad = (localAngle * Math.PI) / 180;
+  const vx = node.flipX ? -Math.cos(rad) : Math.cos(rad);
+  const vy = node.flipY ? -Math.sin(rad) : Math.sin(rad);
+  const reflectedDeg = (Math.atan2(vy, vx) * 180) / Math.PI;
+  return normalizeAngle(reflectedDeg + node.rotation);
+}
+
+/**
+ * Returns minimal angular difference in degrees between two angles in [0, 180].
+ */
+export function angularDistanceDeg(a: number, b: number): number {
+  const diff = Math.abs(normalizeAngle(a) - normalizeAngle(b));
+  return diff > 180 ? 360 - diff : diff;
 }
 
 export function getNodeWorldPorts(

@@ -5,7 +5,7 @@ import type {
   PortDefinition,
   WorldPort,
 } from '../types/scene';
-import { distance, getNodeWorldPorts, type CatalogLookup } from './geometry';
+import { angularDistanceDeg, distance, getNodeWorldPorts, type CatalogLookup } from './geometry';
 
 export type JointCompatibility = 'exact' | 'standard-length-warning' | 'incompatible';
 
@@ -27,6 +27,7 @@ export interface PhysicalMate {
   kind: 'ground-joint' | 'probe' | 'clamp' | 'same-gender-joint';
   sizeMismatch: boolean;
   standardLengthWarning: boolean;
+  angleMismatch: boolean;
 }
 
 export function snapValueToGrid(val: number, gridSize = 20): number {
@@ -186,6 +187,9 @@ export function detectPhysicalMates(
 
           if ((isMaleA && isFemaleB) || (isFemaleA && isMaleB)) {
             const cmp = compareJointSizes(pa.jointSize, pb.jointSize);
+            // Physically, mated male/female ground joints must face opposite directions (~180° apart)
+            const diffFromOpposite = Math.abs(angularDistanceDeg(pa.worldAngle, pb.worldAngle) - 180);
+            const isPlain = pa.jointSize === 'liso' || pb.jointSize === 'liso';
             mates.push({
               portA: pa,
               portB: pb,
@@ -193,6 +197,7 @@ export function detectPhysicalMates(
               kind: 'ground-joint',
               sizeMismatch: cmp === 'incompatible',
               standardLengthWarning: cmp === 'standard-length-warning',
+              angleMismatch: !isPlain && diffFromOpposite > 44,
             });
           } else if ((isMaleA && isMaleB) || (isFemaleA && isFemaleB)) {
             mates.push({
@@ -202,6 +207,7 @@ export function detectPhysicalMates(
               kind: 'same-gender-joint',
               sizeMismatch: false,
               standardLengthWarning: false,
+              angleMismatch: false,
             });
           } else if (
             (pa.kind === 'probe' && (pb.kind === 'ground-joint-female' || pb.kind === 'probe')) ||
@@ -214,6 +220,7 @@ export function detectPhysicalMates(
               kind: 'probe',
               sizeMismatch: false,
               standardLengthWarning: false,
+              angleMismatch: false,
             });
           } else if (pa.kind === 'clamp' && pb.kind === 'clamp') {
             mates.push({
@@ -223,6 +230,7 @@ export function detectPhysicalMates(
               kind: 'clamp',
               sizeMismatch: false,
               standardLengthWarning: false,
+              angleMismatch: false,
             });
           }
         }

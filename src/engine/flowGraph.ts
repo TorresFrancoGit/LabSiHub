@@ -103,11 +103,18 @@ export function buildLabGraph(
     });
   }
 
-  // Detect heated vessels sitting on/above active heat sources
+  // Detect heated vessels sitting on/above upright active heat sources (thermal convection rises!)
   const heatedNodeIds = new Set<string>();
   const activeHeaters = nodes.filter((n) => {
     const def = lookup(n.type);
-    return def?.meta?.isHeatSource && n.params.isOn !== false && n.params.variant !== 'ice-bath';
+    const normRot = ((n.rotation % 360) + 360) % 360;
+    const isInverted = Boolean(n.flipY) !== (normRot > 110 && normRot < 250);
+    return (
+      def?.meta?.isHeatSource &&
+      n.params.isOn !== false &&
+      n.params.variant !== 'ice-bath' &&
+      !isInverted
+    );
   });
 
   for (const vessel of nodes) {
@@ -116,6 +123,7 @@ export function buildLabGraph(
     const vb = boundsByNode.get(vessel.id);
     if (!vb) continue;
     const vCx = vb.x + vb.width / 2;
+    const vCy = vb.y + vb.height / 2;
     const vBottom = vb.y + vb.height;
 
     for (const heater of activeHeaters) {
@@ -124,7 +132,11 @@ export function buildLabGraph(
       if (!hb) continue;
       const hCx = hb.x + hb.width / 2;
       const horizOverlap = Math.abs(vCx - hCx) < (vb.width + hb.width) * 0.48;
-      const sitsAbove = vBottom >= hb.y - 42 && vBottom <= hb.y + hb.height + 24;
+      // Vessel must be above the heater (convection heat transfer goes upward)
+      const sitsAbove =
+        vCy < hb.y + hb.height * 0.65 &&
+        vBottom >= hb.y - 42 &&
+        vBottom <= hb.y + hb.height + 24;
       if (horizOverlap && sitsAbove) {
         heatedNodeIds.add(vessel.id);
         break;

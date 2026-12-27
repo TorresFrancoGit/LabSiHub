@@ -121,6 +121,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
   const [search, setSearch] = useState('');
   const [tplSearch, setTplSearch] = useState('');
   const [tplFilter, setTplFilter] = useState<'all' | TemplateDef['category']>('all');
+  const [tplDiff, setTplDiff] = useState<'all' | 'simple' | 'media' | 'compleja'>('all');
   const [activeCategory, setActiveCategory] = useState<
     'all' | Exclude<EquipmentCategory, 'custom'>
   >('all');
@@ -162,10 +163,11 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
     const q = tplSearch.trim().toLowerCase();
     return TEMPLATES.filter((t) => {
       if (tplFilter !== 'all' && t.category !== tplFilter) return false;
+      if (tplDiff !== 'all' && t.difficulty !== tplDiff) return false;
       if (!q) return true;
-      return `${t.name} ${t.description} ${t.badge ?? ''}`.toLowerCase().includes(q);
+      return `${t.name} ${t.description} ${t.badge ?? ''} ${t.difficulty ?? ''}`.toLowerCase().includes(q);
     });
-  }, [tplSearch, tplFilter]);
+  }, [tplSearch, tplFilter, tplDiff]);
 
   const totalMatches = useMemo(
     () => Object.values(filteredByCategory).reduce((sum, list) => sum + list.length, 0),
@@ -379,6 +381,35 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
                 </button>
               ))}
             </div>
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {(
+                [
+                  { id: 'all', label: 'Nivel: Todos' },
+                  { id: 'simple', label: 'Simple' },
+                  { id: 'media', label: 'Media' },
+                  { id: 'compleja', label: 'Compleja' },
+                ] as const
+              ).map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setTplDiff(chip.id)}
+                  className={`rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
+                    tplDiff === chip.id
+                      ? chip.id === 'simple'
+                        ? 'bg-emerald-600 text-white'
+                        : chip.id === 'media'
+                          ? 'bg-amber-600 text-white'
+                          : chip.id === 'compleja'
+                            ? 'bg-violet-600 text-white'
+                            : 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
@@ -394,19 +425,17 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
                     <LayoutTemplate className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
                     {tpl.name}
                   </span>
-                  {tpl.badge && (
+                  {tpl.difficulty && (
                     <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        tpl.category === 'didactico'
-                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                          : tpl.category === 'bioprocesos'
-                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                            : tpl.category === 'operaciones'
-                              ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300'
-                              : 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
+                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold capitalize ${
+                        tpl.difficulty === 'simple'
+                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                          : tpl.difficulty === 'media'
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                            : 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
                       }`}
                     >
-                      {tpl.badge}
+                      {tpl.difficulty}
                     </span>
                   )}
                 </div>

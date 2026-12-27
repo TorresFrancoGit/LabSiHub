@@ -1,4 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Copy,
+  FlipHorizontal2,
+  FlipVertical2,
+  RotateCcw,
+  RotateCw,
+  Trash2,
+} from 'lucide-react';
 import { getCatalogDef, renderEquipmentGraphics } from '../../catalog/registry';
 import { SharedSvgDefs } from '../../catalog/svgPrimitives';
 import {
@@ -141,6 +149,11 @@ export const LabCanvas: React.FC<LabCanvasProps> = ({ svgRef }) => {
   const selectOnlyAnnotation = useCanvasStore((s) => s.selectOnlyAnnotation);
   const setSelection = useCanvasStore((s) => s.setSelection);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
+  const rotateSelected = useCanvasStore((s) => s.rotateSelected);
+  const flipSelectedX = useCanvasStore((s) => s.flipSelectedX);
+  const flipSelectedY = useCanvasStore((s) => s.flipSelectedY);
+  const duplicateSelected = useCanvasStore((s) => s.duplicateSelected);
+  const deleteSelected = useCanvasStore((s) => s.deleteSelected);
 
   const [interaction, setInteraction] = useState<DragInteraction | null>(null);
   const [stickyConnect, setStickyConnect] = useState<{
@@ -1268,12 +1281,14 @@ export const LabCanvas: React.FC<LabCanvasProps> = ({ svgRef }) => {
             const highlighted = highlightedNodeIds.includes(node.id);
             const bounds = getNodeWorldBounds(node, getCatalogDef, customMap);
 
+            const sx = node.flipX ? -node.scale : node.scale;
+            const sy = node.flipY ? -node.scale : node.scale;
+            const tx = node.flipX ? scaledW : 0;
+            const ty = node.flipY ? scaledH : 0;
             const innerTransform = [
               `translate(${node.x}, ${node.y})`,
               `rotate(${node.rotation}, ${cx}, ${cy})`,
-              node.flipX
-                ? `translate(${scaledW}, 0) scale(-${node.scale}, ${node.scale})`
-                : `scale(${node.scale})`,
+              `translate(${tx}, ${ty}) scale(${sx}, ${sy})`,
             ].join(' ');
 
             return (
@@ -1397,7 +1412,7 @@ export const LabCanvas: React.FC<LabCanvasProps> = ({ svgRef }) => {
               const mx = (mate.portA.worldX + mate.portB.worldX) / 2;
               const my = (mate.portA.worldY + mate.portB.worldY) / 2;
               const bad = mate.sizeMismatch || mate.kind === 'same-gender-joint';
-              const warn = mate.standardLengthWarning;
+              const warn = mate.standardLengthWarning || mate.angleMismatch;
               return (
                 <circle
                   key={`mate_${idx}`}
@@ -1617,6 +1632,97 @@ export const LabCanvas: React.FC<LabCanvasProps> = ({ svgRef }) => {
           )}
         </g>
       </svg>
+
+      {/* Floating quick action bar above selected equipment (mirror H/V, rotate, duplicate, delete) */}
+      {selectedNodeIds.length > 0 && !interaction && !stickyConnect && (() => {
+        const selNodes = nodes.filter((n) => selectedNodeIds.includes(n.id));
+        if (selNodes.length === 0) return null;
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        for (const n of selNodes) {
+          const b = getNodeWorldBounds(n, getCatalogDef, customMap);
+          minX = Math.min(minX, b.x);
+          minY = Math.min(minY, b.y);
+          maxX = Math.max(maxX, b.x + b.width);
+        }
+        const screenCx = viewport.x + ((minX + maxX) / 2) * viewport.zoom;
+        const rawTop = viewport.y + minY * viewport.zoom - (selNodes.length === 1 ? 74 : 52);
+        const clampedTop = Math.max(66, Math.min(window.innerHeight - 108, rawTop));
+        const clampedLeft = Math.max(150, Math.min(window.innerWidth - 150, screenCx));
+        const single = selNodes.length === 1 ? selNodes[0] : null;
+        const boundsLookup = (n: typeof selNodes[number]) =>
+          getNodeWorldBounds(n, getCatalogDef, customMap);
+
+        return (
+          <div
+            style={{ left: clampedLeft, top: clampedTop }}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="fixed z-25 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border border-slate-200/95 bg-white/95 p-1 shadow-lg backdrop-blur dark:border-slate-700/95 dark:bg-slate-900/95"
+          >
+            <button
+              type="button"
+              onClick={() => rotateSelected(-15)}
+              title="Rotar -15° (Q)"
+              className="rounded-lg p-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => rotateSelected(15)}
+              title="Rotar +15° (E)"
+              className="rounded-lg p-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+            </button>
+            <div className="mx-0.5 h-4 w-px bg-slate-200 dark:bg-slate-700" />
+            <button
+              type="button"
+              onClick={() => flipSelectedX(boundsLookup)}
+              title={selNodes.length > 1 ? 'Espejar grupo horizontalmente (X)' : 'Espejar horizontalmente (X)'}
+              className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
+                single?.flipX
+                  ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+              }`}
+            >
+              <FlipHorizontal2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Espejar H</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => flipSelectedY(boundsLookup)}
+              title={selNodes.length > 1 ? 'Espejar grupo verticalmente (Y)' : 'Espejar verticalmente (Y)'}
+              className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
+                single?.flipY
+                  ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+              }`}
+            >
+              <FlipVertical2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Espejar V</span>
+            </button>
+            <div className="mx-0.5 h-4 w-px bg-slate-200 dark:bg-slate-700" />
+            <button
+              type="button"
+              onClick={duplicateSelected}
+              title="Duplicar (Ctrl+D)"
+              className="rounded-lg p-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              <Copy className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={deleteSelected}
+              title="Eliminar (Supr)"
+              className="rounded-lg p-1.5 text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/60"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Subtle hint pill during sticky click-to-connect */}
       {stickyConnect && (

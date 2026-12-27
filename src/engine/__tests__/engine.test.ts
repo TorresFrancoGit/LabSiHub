@@ -8,7 +8,14 @@ import {
   parseProject,
   serializeProject,
 } from '../exporter';
-import { getNodeWorldPorts, getSceneBounds, localToWorldPoint } from '../geometry';
+import {
+  angularDistanceDeg,
+  getNodeWorldBounds,
+  getNodeWorldPorts,
+  getSceneBounds,
+  localToWorldAngle,
+  localToWorldPoint,
+} from '../geometry';
 import { computeConnectionRoute } from '../routing';
 import {
   compareJointSizes,
@@ -28,16 +35,16 @@ import {
 import { useCanvasStore } from '../../store/useCanvasStore';
 import type { Connection, EquipmentNode } from '../../types/scene';
 
-describe('LabSiHub complete catalog integrity (80+ glass/plastic/ceramic/bio/ISO items)', () => {
-  it('registers at least 80 unique parametric equipment items across 6 categories', () => {
-    expect(CATALOG_DEFS.length).toBeGreaterThanOrEqual(80);
+describe('LabSiHub complete catalog integrity (100+ glass/plastic/ceramic/bio/ISO items)', () => {
+  it('registers at least 100 unique parametric equipment items across 6 categories', () => {
+    expect(CATALOG_DEFS.length).toBeGreaterThanOrEqual(100);
     const types = new Set(CATALOG_DEFS.map((d) => d.type));
     expect(types.size).toBe(CATALOG_DEFS.length);
 
     const categories = new Set(CATALOG_DEFS.map((d) => d.category));
     expect(categories.size).toBe(6);
 
-    // Verify glass, plastic/PTFE, ceramic/porcelain, bio, and unit-op coverage
+    // Verify glass, plastic/PTFE, ceramic/porcelain, bio, extended lab & unit-op coverage
     const allTags = CATALOG_DEFS.flatMap((d) => d.tags);
     expect(allTags).toContain('vidrio');
     expect(allTags).toContain('plastico');
@@ -46,6 +53,10 @@ describe('LabSiHub complete catalog integrity (80+ glass/plastic/ceramic/bio/ISO
     expect(allTags).toContain('biorreactor');
     expect(allTags).toContain('clevenger');
     expect(allTags).toContain('arrastre');
+    expect(allTags).toContain('vaca');
+    expect(allTags).toContain('ultrasonico');
+    expect(allTags).toContain('liofilizador');
+    expect(allTags).toContain('biogas');
   });
 
   it('produces valid geometry, unique ports, and renders cleanly across EVERY item and variant', () => {
@@ -88,9 +99,9 @@ describe('LabSiHub complete catalog integrity (80+ glass/plastic/ceramic/bio/ISO
   });
 });
 
-describe('LabSiHub exhaustive fixed templates verification (40 templates)', () => {
-  it('provides at least 38 unique fixed templates spanning all categories', () => {
-    expect(TEMPLATES.length).toBeGreaterThanOrEqual(38);
+describe('LabSiHub exhaustive fixed templates verification (55+ templates across Simple/Media/Compleja)', () => {
+  it('provides at least 55 unique fixed templates spanning all categories and difficulty tiers', () => {
+    expect(TEMPLATES.length).toBeGreaterThanOrEqual(55);
     const ids = new Set(TEMPLATES.map((t) => t.id));
     expect(ids.size).toBe(TEMPLATES.length);
 
@@ -100,11 +111,18 @@ describe('LabSiHub exhaustive fixed templates verification (40 templates)', () =
     expect(cats.has('bioprocesos')).toBe(true);
     expect(cats.has('operaciones')).toBe(true);
     expect(cats.has('didactico')).toBe(true);
+
+    const diffs = new Set(TEMPLATES.map((t) => t.difficulty));
+    expect(diffs.has('simple')).toBe(true);
+    expect(diffs.has('media')).toBe(true);
+    expect(diffs.has('compleja')).toBe(true);
+    expect(TEMPLATES.filter((t) => t.difficulty === 'simple').length).toBeGreaterThanOrEqual(8);
+    expect(TEMPLATES.filter((t) => t.difficulty === 'media').length).toBeGreaterThanOrEqual(10);
   });
 
   it('verifies every node type, every connection port reference, bounds, BOM, and zero errors across all non-didactic templates', () => {
     const standardTemplates = TEMPLATES.filter((t) => t.category !== 'didactico');
-    expect(standardTemplates.length).toBeGreaterThanOrEqual(37);
+    expect(standardTemplates.length).toBeGreaterThanOrEqual(54);
 
     for (const tpl of standardTemplates) {
       const nodeMap = new Map(tpl.scene.nodes.map((n) => [n.id, n]));
@@ -383,5 +401,176 @@ describe('LabSiHub pro zoom engine, dark mode store, routing & serialization', (
     const bom = buildBom(tpl.scene.nodes, getCatalogDef, {});
     expect(bomToMarkdown(bom, 'Práctica 1')).toContain('| Cant. | Equipo |');
     expect(bomToCsv(bom)).toContain('"Cantidad","Equipo"');
+  });
+});
+
+describe('LabSiHub mirroring (flipX / flipY / group mirror) & physical realism engine', () => {
+  it('mirrors local port coordinates and outward port angles accurately under flipX, flipY, and rotation', () => {
+    const baseNode: EquipmentNode = {
+      id: 'm_test',
+      type: 'adapter',
+      x: 100,
+      y: 200,
+      rotation: 0,
+      flipX: false,
+      flipY: false,
+      scale: 1,
+      zIndex: 1,
+      label: '',
+      showLabel: false,
+      params: { variant: 'distillation-head', jointSize: '24/40' },
+    };
+
+    // Horizontal flip reflects X and reflects angle across Y axis (0° -> 180°, 30° -> 150°, 270° -> 270°)
+    const flippedX: EquipmentNode = { ...baseNode, flipX: true };
+    expect(localToWorldPoint(flippedX, 10, 20, { width: 100, height: 80 })).toEqual({ x: 190, y: 220 });
+    expect(localToWorldAngle(flippedX, 0)).toBeCloseTo(180, 3);
+    expect(localToWorldAngle(flippedX, 30)).toBeCloseTo(150, 3);
+    expect(localToWorldAngle(flippedX, 270)).toBeCloseTo(270, 3);
+
+    // Vertical flip reflects Y and reflects angle across X axis (270° -> 90°, 30° -> 330°)
+    const flippedY: EquipmentNode = { ...baseNode, flipY: true };
+    expect(localToWorldPoint(flippedY, 10, 20, { width: 100, height: 80 })).toEqual({ x: 110, y: 260 });
+    expect(localToWorldAngle(flippedY, 270)).toBeCloseTo(90, 3);
+    expect(localToWorldAngle(flippedY, 30)).toBeCloseTo(330, 3);
+
+    // Combined flipX + flipY equals 180° point reflection
+    const flippedBoth: EquipmentNode = { ...baseNode, flipX: true, flipY: true };
+    expect(localToWorldPoint(flippedBoth, 10, 20, { width: 100, height: 80 })).toEqual({ x: 190, y: 260 });
+    expect(localToWorldAngle(flippedBoth, 30)).toBeCloseTo(210, 3);
+
+    expect(angularDistanceDeg(10, 350)).toBeCloseTo(20, 3);
+    expect(angularDistanceDeg(30, 210)).toBeCloseTo(180, 3);
+  });
+
+  it('mirrors an entire multi-node distillation setup horizontally while keeping all joints coaxially mated and valid', () => {
+    const simpleDist = TEMPLATES.find((t) => t.id === 'simple-distillation')!;
+    const store = useCanvasStore.getState();
+    store.loadScene(simpleDist.scene, 'Mirror Test');
+
+    const allIds = useCanvasStore.getState().nodes.map((n) => n.id);
+    useCanvasStore.getState().setSelection(allIds, [], []);
+    const matesBefore = detectPhysicalMates(useCanvasStore.getState().nodes, getCatalogDef, {}, 12);
+
+    // Mirror the entire distillation train horizontally!
+    useCanvasStore
+      .getState()
+      .flipSelectedX((n) => getNodeWorldBounds(n, getCatalogDef, {}));
+
+    const mirroredNodes = useCanvasStore.getState().nodes;
+    const mirroredConns = useCanvasStore.getState().connections;
+    expect(mirroredNodes.every((n) => n.flipX)).toBe(true);
+
+    // Every physical ground-glass mate must survive mirroring with 0 angle mismatch!
+    const matesAfter = detectPhysicalMates(mirroredNodes, getCatalogDef, {}, 12);
+    expect(matesAfter.length).toBe(matesBefore.length);
+    expect(matesAfter.every((m) => !m.sizeMismatch && !m.angleMismatch)).toBe(true);
+
+    // Validation must still report 0 errors and 0 warnings!
+    const issuesAfter = validateScene(mirroredNodes, mirroredConns, getCatalogDef, {});
+    const serious = issuesAfter.filter((i) => i.severity === 'error' || i.severity === 'warning');
+    expect(serious).toHaveLength(0);
+
+    // Mirroring a second time + undo restores upright state cleanly
+    useCanvasStore.getState().undo();
+    expect(useCanvasStore.getState().nodes.every((n) => !n.flipX)).toBe(true);
+  });
+
+  it('detects gravity liquid spill on inverted open vessels, coaxial joint angle mismatch, uphill condenser slope, and inverted heater physics', () => {
+    // 1. Open beaker with liquid flipped upside down (flipY: true) -> VESSEL_INVERTED_SPILL
+    const upsideDownBeaker: EquipmentNode = {
+      id: 'b_inv',
+      type: 'beaker',
+      x: 100,
+      y: 100,
+      rotation: 0,
+      flipX: false,
+      flipY: true,
+      scale: 1,
+      zIndex: 1,
+      label: 'Vaso invertido',
+      showLabel: false,
+      params: { volumeMl: 250, liquidLevel: 50, liquidColor: '#38bdf8' },
+    };
+    const spillIssues = validateScene([upsideDownBeaker], [], getCatalogDef, {});
+    expect(spillIssues.map((i) => i.code)).toContain('VESSEL_INVERTED_SPILL');
+
+    // Empty inverted beaker (drying) -> NO spill warning
+    const emptyBeaker: EquipmentNode = { ...upsideDownBeaker, params: { ...upsideDownBeaker.params, liquidLevel: 0 } };
+    expect(validateScene([emptyBeaker], [], getCatalogDef, {}).map((i) => i.code)).not.toContain('VESSEL_INVERTED_SPILL');
+
+    // 2. Ground joint angle mismatch (condenser rotated 90° jammed sideways into vertical flask neck)
+    const flask: EquipmentNode = {
+      id: 'f_ang',
+      type: 'round-flask',
+      x: 200,
+      y: 300,
+      rotation: 0,
+      flipX: false,
+      scale: 1,
+      zIndex: 1,
+      label: 'Balón',
+      showLabel: false,
+      params: { volumeMl: 250, necks: 1, jointSize: '24/40', liquidLevel: 40 },
+    };
+    const flaskTop = getNodeWorldPorts(flask, getCatalogDef, {}).find((p) => p.id === 'top')!;
+    const sidewaysCond: EquipmentNode = {
+      id: 'c_side',
+      type: 'condenser',
+      x: 0,
+      y: 0,
+      rotation: 90,
+      flipX: false,
+      scale: 1,
+      zIndex: 2,
+      label: 'Condensador cruzado',
+      showLabel: false,
+      params: { variant: 'liebig', jointSize: '24/40', heightScale: 1 },
+    };
+    const cBot0 = getNodeWorldPorts(sidewaysCond, getCatalogDef, {}).find((p) => p.id === 'bottom')!;
+    const alignedSidewaysCond: EquipmentNode = {
+      ...sidewaysCond,
+      x: flaskTop.worldX - cBot0.worldX,
+      y: flaskTop.worldY - cBot0.worldY,
+    };
+    const angleIssues = validateScene([flask, alignedSidewaysCond], [], getCatalogDef, {});
+    expect(angleIssues.map((i) => i.code)).toContain('JOINT_ANGLE_MISMATCH');
+
+    // 3. Distillation condenser sloping uphill (rotation 120° -> bottom higher than top, mated at both ends)
+    const uphillCond: EquipmentNode = {
+      id: 'c_up',
+      type: 'condenser',
+      x: 300,
+      y: 200,
+      rotation: 240,
+      flipX: false,
+      scale: 1,
+      zIndex: 2,
+      label: 'Liebig cuesta arriba',
+      showLabel: false,
+      params: { variant: 'liebig', jointSize: '24/40', heightScale: 1 },
+    };
+    const upPorts = getNodeWorldPorts(uphillCond, getCatalogDef, {});
+    const upTop = upPorts.find((p) => p.id === 'top')!;
+    const upBot = upPorts.find((p) => p.id === 'bottom')!;
+    expect(upBot.worldY).toBeLessThan(upTop.worldY - 14);
+    const dummyConns: Connection[] = [
+      { id: 'cu1', fromNodeId: 'c_up', fromPortId: 'top', toNodeId: 'f_ang', toPortId: 'top', kind: 'hose', fluid: 'vapor', routeStyle: 'bezier', flowDirection: 'forward', strokeWidth: 3 },
+      { id: 'cu2', fromNodeId: 'c_up', fromPortId: 'bottom', toNodeId: 'f_ang', toPortId: 'top', kind: 'hose', fluid: 'condensate', routeStyle: 'bezier', flowDirection: 'forward', strokeWidth: 3 },
+    ];
+    expect(validateScene([flask, uphillCond], dummyConns, getCatalogDef, {}).map((i) => i.code)).toContain(
+      'CONDENSER_SLOPE_REVERSED',
+    );
+
+    // 4. Inverted heater (flipY: true) does NOT thermally activate vessel above it
+    const closedHeatedWithInvertedMantle: EquipmentNode[] = [
+      { id: 'mh', type: 'heater', x: 193, y: 382, rotation: 0, flipX: false, flipY: true, scale: 1, zIndex: 1, label: 'Manta invertida', showLabel: false, params: { variant: 'mantle', isOn: true } },
+      { id: 'fh', type: 'round-flask', x: 200, y: 290, rotation: 0, flipX: false, scale: 1, zIndex: 2, label: 'Balón', showLabel: false, params: { volumeMl: 250, necks: 1, jointSize: '24/40' } },
+      { id: 'ch', type: 'condenser', x: 217, y: 100, rotation: 0, flipX: false, scale: 1, zIndex: 3, label: 'Allihn', showLabel: false, params: { variant: 'allihn', jointSize: '24/40', heightScale: 1 } },
+      { id: 'sh', type: 'stopper', x: 238, y: 74, rotation: 0, flipX: false, scale: 1, zIndex: 4, label: 'Tapón', showLabel: false, params: { variant: 'glass', jointSize: '24/40' } },
+    ];
+    expect(
+      validateScene(closedHeatedWithInvertedMantle, [], getCatalogDef, {}).map((i) => i.code),
+    ).not.toContain('CLOSED_HEATED_SYSTEM');
   });
 });

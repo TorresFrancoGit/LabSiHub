@@ -61,6 +61,8 @@ export function App() {
   const deleteSelected = useCanvasStore((s) => s.deleteSelected);
   const duplicateSelected = useCanvasStore((s) => s.duplicateSelected);
   const rotateSelected = useCanvasStore((s) => s.rotateSelected);
+  const flipSelectedX = useCanvasStore((s) => s.flipSelectedX);
+  const flipSelectedY = useCanvasStore((s) => s.flipSelectedY);
   const groupSelected = useCanvasStore((s) => s.groupSelected);
   const ungroupSelected = useCanvasStore((s) => s.ungroupSelected);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
@@ -376,6 +378,15 @@ export function App() {
       else if (key === 'z') setTool('zone');
       else if (key === 'q') rotateSelected(-15);
       else if (key === 'e') rotateSelected(15);
+      else if (key === 'x') {
+        const st = useCanvasStore.getState();
+        const cMap = Object.fromEntries(st.customEquipment.map((c) => [c.id, c]));
+        flipSelectedX((n) => getNodeWorldBounds(n, getCatalogDef, cMap));
+      } else if (key === 'y') {
+        const st = useCanvasStore.getState();
+        const cMap = Object.fromEntries(st.customEquipment.map((c) => [c.id, c]));
+        flipSelectedY((n) => getNodeWorldBounds(n, getCatalogDef, cMap));
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -390,6 +401,8 @@ export function App() {
     clearSelection,
     setHighlight,
     rotateSelected,
+    flipSelectedX,
+    flipSelectedY,
     setViewport,
     fitViewToBounds,
     fitViewToSelection,

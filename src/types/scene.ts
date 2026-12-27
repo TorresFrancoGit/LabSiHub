@@ -121,6 +121,7 @@ export interface EquipmentNode {
   y: number;
   rotation: number;
   flipX: boolean;
+  flipY?: boolean;
   scale: number;
   zIndex: number;
   label: string;
@@ -274,6 +275,7 @@ export interface TemplateDef {
   id: string;
   name: string;
   category: 'destilacion' | 'laboratorio' | 'bioprocesos' | 'operaciones' | 'didactico';
+  difficulty?: 'simple' | 'media' | 'compleja';
   description: string;
   badge?: string;
   scene: SceneSnapshot;

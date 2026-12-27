@@ -15,16 +15,18 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
   onSelectTemplate,
 }) => {
   const [filter, setFilter] = useState<'all' | TemplateDef['category']>('all');
+  const [diffFilter, setDiffFilter] = useState<'all' | 'simple' | 'media' | 'compleja'>('all');
   const [query, setQuery] = useState('');
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return TEMPLATES.filter((t) => {
       if (filter !== 'all' && t.category !== filter) return false;
+      if (diffFilter !== 'all' && t.difficulty !== diffFilter) return false;
       if (!q) return true;
-      return `${t.name} ${t.description} ${t.badge ?? ''}`.toLowerCase().includes(q);
+      return `${t.name} ${t.description} ${t.badge ?? ''} ${t.difficulty ?? ''}`.toLowerCase().includes(q);
     });
-  }, [filter, query]);
+  }, [filter, diffFilter, query]);
 
   if (!open) return null;
 
@@ -85,6 +87,38 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
               </button>
             ))}
           </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+              Nivel:
+            </span>
+            {(
+              [
+                { id: 'all', label: 'Todos' },
+                { id: 'simple', label: 'Simple' },
+                { id: 'media', label: 'Media' },
+                { id: 'compleja', label: 'Compleja' },
+              ] as const
+            ).map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => setDiffFilter(d.id)}
+                className={`rounded-lg px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                  diffFilter === d.id
+                    ? d.id === 'simple'
+                      ? 'bg-emerald-600 text-white'
+                      : d.id === 'media'
+                        ? 'bg-amber-600 text-white'
+                        : d.id === 'compleja'
+                          ? 'bg-violet-600 text-white'
+                          : 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
+                    : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                }`}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto p-5 sm:grid-cols-2">
@@ -104,21 +138,36 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                     <LayoutTemplate className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
                     {tpl.name}
                   </span>
-                  {tpl.badge && (
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        tpl.category === 'didactico'
-                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                          : tpl.category === 'bioprocesos'
+                  <div className="flex shrink-0 items-center gap-1">
+                    {tpl.difficulty && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${
+                          tpl.difficulty === 'simple'
                             ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                            : tpl.category === 'operaciones'
-                              ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300'
-                              : 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
-                      }`}
-                    >
-                      {tpl.badge}
-                    </span>
-                  )}
+                            : tpl.difficulty === 'media'
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                              : 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
+                        }`}
+                      >
+                        {tpl.difficulty}
+                      </span>
+                    )}
+                    {tpl.badge && tpl.badge.toLowerCase() !== tpl.difficulty && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          tpl.category === 'didactico'
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                            : tpl.category === 'bioprocesos'
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                              : tpl.category === 'operaciones'
+                                ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300'
+                                : 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
+                        }`}
+                      >
+                        {tpl.badge}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                   {tpl.description}
