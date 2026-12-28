@@ -7,27 +7,50 @@ import type {
   EquipmentParams,
   FluidType,
   GridStyle,
+  Locale,
   ProjectFile,
   RouteStyle,
+  SavedProject,
   SceneSnapshot,
+  SharedPayload,
   ToolMode,
   ViewportState,
 } from '../types/scene';
 import { es } from '../i18n/es';
+import {
+  LEGACY_LOCALE_KEY,
+  LEGACY_THEME_KEY,
+  bootstrapStorage,
+  createEmptyProject,
+  deleteProjectFromDb,
+  saveCustomEquipmentToDb,
+  saveProjectToDb,
+  setMetaValue,
+  sortProjectsByUpdated,
+} from '../engine/storage';
 
-const STORAGE_KEY = 'labsihub_v1_workspace';
-const THEME_KEY = 'labsihub_theme';
 const MAX_HISTORY = 50;
 
 function loadInitialTheme(): 'light' | 'dark' {
   try {
     if (typeof window === 'undefined') return 'light';
-    const saved = window.localStorage.getItem(THEME_KEY);
+    const saved = window.localStorage.getItem(LEGACY_THEME_KEY);
     if (saved === 'dark' || saved === 'light') return saved;
   } catch {
     // ignore
   }
   return 'light';
+}
+
+function loadInitialLocale(): Locale {
+  try {
+    if (typeof window === 'undefined') return 'es';
+    const saved = window.localStorage.getItem(LEGACY_LOCALE_KEY);
+    if (saved === 'en' || saved === 'es') return saved;
+  } catch {
+    // ignore
+  }
+  return 'es';
 }
 
 let idCounter = 1;
@@ -40,47 +63,22 @@ function cloneSnapshot(s: SceneSnapshot): SceneSnapshot {
   return structuredClone(s);
 }
 
-interface PersistedWorkspace {
-  projectName: string;
-  scene: SceneSnapshot;
-  customEquipment: CustomEquipmentDef[];
-}
-
-function loadFromStorage(): PersistedWorkspace | null {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return null;
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PersistedWorkspace>;
-    if (!parsed.scene) return null;
-    return {
-      projectName: parsed.projectName || es.app.defaultProjectName,
-      scene: {
-        nodes: Array.isArray(parsed.scene.nodes) ? parsed.scene.nodes : [],
-        connections: Array.isArray(parsed.scene.connections) ? parsed.scene.connections : [],
-        annotations: Array.isArray(parsed.scene.annotations) ? parsed.scene.annotations : [],
-      },
-      customEquipment: Array.isArray(parsed.customEquipment) ? parsed.customEquipment : [],
-    };
-  } catch {
-    return null;
-  }
-}
-
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
-function schedulePersist(data: PersistedWorkspace): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+function scheduleProjectPersist(project: SavedProject): void {
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    } catch {
-      // Ignore storage quota errors
-    }
+    void saveProjectToDb(project);
   }, 300);
 }
 
 export interface CanvasStore {
+  activeProjectId: string;
+  projects: SavedProject[];
+  storageReady: boolean;
+  migratedFromLegacy: boolean;
+  isViewingShared: boolean;
+  sharedCustomEquipment: CustomEquipmentDef[];
+
   projectName: string;
   nodes: EquipmentNode[];
   connections: Connection[];
@@ -97,6 +95,7 @@ export interface CanvasStore {
   tool: ToolMode;
   viewport: ViewportState;
   theme: 'light' | 'dark';
+  locale: Locale;
   showMinimap: boolean;
   gridStyle: GridStyle;
   snapToGrid: boolean;
@@ -109,11 +108,23 @@ export interface CanvasStore {
   past: SceneSnapshot[];
   future: SceneSnapshot[];
 
+  hydrateStorage: () => Promise<void>;
+  createNewProject: (name?: string) => SavedProject;
+  openProject: (id: string) => void;
+  duplicateProject: (id: string) => SavedProject | null;
+  renameProject: (id: string, name: string) => void;
+  deleteProject: (id: string) => void;
+  loadSharedPayload: (payload: SharedPayload) => void;
+  saveSharedAsProject: () => SavedProject;
+  exitSharedView: () => void;
+
   setProjectName: (name: string) => void;
   setTool: (tool: ToolMode) => void;
   setViewport: (patch: Partial<ViewportState>) => void;
   toggleTheme: () => void;
   setTheme: (theme: 'light' | 'dark') => void;
+  setLocale: (locale: Locale) => void;
+  toggleLocale: () => void;
   toggleMinimap: () => void;
   setGridStyle: (style: GridStyle) => void;
   toggleSnapToGrid: () => void;
@@ -171,7 +182,7 @@ export interface CanvasStore {
   clearScene: () => void;
 }
 
-const initialPersisted = loadFromStorage();
+const initialProject = createEmptyProject(es.app.defaultProjectName);
 
 function nextZ(nodes: EquipmentNode[], annotations: Annotation[]): number {
   let max = 0;
@@ -183,15 +194,30 @@ function nextZ(nodes: EquipmentNode[], annotations: Annotation[]): number {
 export const useCanvasStore = create<CanvasStore>((set, get) => {
   const persistCurrent = () => {
     const s = get();
-    schedulePersist({
-      projectName: s.projectName,
-      scene: {
-        nodes: s.nodes,
-        connections: s.connections,
-        annotations: s.annotations,
-      },
-      customEquipment: s.customEquipment,
-    });
+    if (s.isViewingShared) return;
+
+    const now = new Date().toISOString();
+    const snapshot: SceneSnapshot = {
+      nodes: s.nodes,
+      connections: s.connections,
+      annotations: s.annotations,
+    };
+    const existing = s.projects.find((p) => p.id === s.activeProjectId);
+    const updatedProject: SavedProject = {
+      id: s.activeProjectId,
+      name: s.projectName,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      scene: cloneSnapshot(snapshot),
+    };
+
+    const nextProjects = sortProjectsByUpdated([
+      updatedProject,
+      ...s.projects.filter((p) => p.id !== updatedProject.id),
+    ]);
+
+    set({ projects: nextProjects });
+    scheduleProjectPersist(updatedProject);
   };
 
   const getCurrentSnapshot = (): SceneSnapshot => {
@@ -204,11 +230,18 @@ export const useCanvasStore = create<CanvasStore>((set, get) => {
   };
 
   return {
-    projectName: initialPersisted?.projectName ?? es.app.defaultProjectName,
-    nodes: initialPersisted?.scene.nodes ?? [],
-    connections: initialPersisted?.scene.connections ?? [],
-    annotations: initialPersisted?.scene.annotations ?? [],
-    customEquipment: initialPersisted?.customEquipment ?? [],
+    activeProjectId: initialProject.id,
+    projects: [initialProject],
+    storageReady: false,
+    migratedFromLegacy: false,
+    isViewingShared: false,
+    sharedCustomEquipment: [],
+
+    projectName: initialProject.name,
+    nodes: [],
+    connections: [],
+    annotations: [],
+    customEquipment: [],
 
     selectedNodeIds: [],
     selectedConnectionIds: [],
@@ -219,6 +252,7 @@ export const useCanvasStore = create<CanvasStore>((set, get) => {
     tool: 'select',
     viewport: { x: 140, y: 80, zoom: 1 },
     theme: loadInitialTheme(),
+    locale: loadInitialLocale(),
     showMinimap: false,
     gridStyle: 'dots',
     snapToGrid: false,
@@ -231,6 +265,261 @@ export const useCanvasStore = create<CanvasStore>((set, get) => {
     past: [],
     future: [],
 
+    hydrateStorage: async () => {
+      const result = await bootstrapStorage(es.app.defaultProjectName);
+      const alreadyViewingShared = get().isViewingShared;
+      const active = result.activeProject;
+
+      set((s) => ({
+        projects: result.projects,
+        activeProjectId: active.id,
+        storageReady: true,
+        migratedFromLegacy: result.migratedFromLegacy,
+        customEquipment: result.customEquipment,
+        theme: result.theme ?? s.theme,
+        locale: result.locale ?? s.locale,
+        ...(alreadyViewingShared
+          ? {}
+          : {
+              projectName: active.name,
+              nodes: cloneSnapshot(active.scene).nodes,
+              connections: cloneSnapshot(active.scene).connections,
+              annotations: cloneSnapshot(active.scene).annotations,
+              past: [],
+              future: [],
+              selectedNodeIds: [],
+              selectedConnectionIds: [],
+              selectedAnnotationIds: [],
+            }),
+      }));
+    },
+
+    createNewProject: (name) => {
+      const s = get();
+      const defaultName =
+        s.locale === 'en' ? 'Untitled setup' : es.app.defaultProjectName;
+      const created = createEmptyProject(name?.trim() || defaultName);
+      const nextProjects = sortProjectsByUpdated([created, ...s.projects]);
+      set({
+        activeProjectId: created.id,
+        projects: nextProjects,
+        isViewingShared: false,
+        sharedCustomEquipment: [],
+        projectName: created.name,
+        nodes: [],
+        connections: [],
+        annotations: [],
+        past: [],
+        future: [],
+        selectedNodeIds: [],
+        selectedConnectionIds: [],
+        selectedAnnotationIds: [],
+        highlightedNodeIds: [],
+        highlightedConnectionIds: [],
+      });
+      void saveProjectToDb(created);
+      void setMetaValue('activeProjectId', created.id);
+      return created;
+    },
+
+    openProject: (id) => {
+      const s = get();
+      const target = s.projects.find((p) => p.id === id);
+      if (!target) return;
+      const cloned = cloneSnapshot(target.scene);
+      set({
+        activeProjectId: target.id,
+        isViewingShared: false,
+        sharedCustomEquipment: [],
+        projectName: target.name,
+        nodes: cloned.nodes,
+        connections: cloned.connections,
+        annotations: cloned.annotations,
+        past: [],
+        future: [],
+        selectedNodeIds: [],
+        selectedConnectionIds: [],
+        selectedAnnotationIds: [],
+        highlightedNodeIds: [],
+        highlightedConnectionIds: [],
+      });
+      void setMetaValue('activeProjectId', target.id);
+    },
+
+    duplicateProject: (id) => {
+      const s = get();
+      const source = s.projects.find((p) => p.id === id);
+      if (!source) return null;
+      const now = new Date().toISOString();
+      const suffix = s.locale === 'en' ? '(copy)' : '(copia)';
+      const copy: SavedProject = {
+        id: createId('proj'),
+        name: `${source.name} ${suffix}`,
+        createdAt: now,
+        updatedAt: now,
+        scene: cloneSnapshot(source.scene),
+      };
+      const nextProjects = sortProjectsByUpdated([copy, ...s.projects]);
+      set({ projects: nextProjects });
+      void saveProjectToDb(copy);
+      return copy;
+    },
+
+    renameProject: (id, name) => {
+      const clean = name.trim();
+      if (!clean) return;
+      const s = get();
+      const target = s.projects.find((p) => p.id === id);
+      if (!target) return;
+      const updated: SavedProject = {
+        ...target,
+        name: clean,
+        updatedAt: new Date().toISOString(),
+      };
+      const nextProjects = sortProjectsByUpdated(
+        s.projects.map((p) => (p.id === id ? updated : p)),
+      );
+      set({
+        projects: nextProjects,
+        ...(s.activeProjectId === id && !s.isViewingShared ? { projectName: clean } : {}),
+      });
+      void saveProjectToDb(updated);
+    },
+
+    deleteProject: (id) => {
+      const s = get();
+      const remaining = s.projects.filter((p) => p.id !== id);
+      void deleteProjectFromDb(id);
+
+      if (remaining.length === 0) {
+        const defaultName =
+          s.locale === 'en' ? 'Untitled setup' : es.app.defaultProjectName;
+        const fresh = createEmptyProject(defaultName);
+        set({
+          activeProjectId: fresh.id,
+          projects: [fresh],
+          isViewingShared: false,
+          sharedCustomEquipment: [],
+          projectName: fresh.name,
+          nodes: [],
+          connections: [],
+          annotations: [],
+          past: [],
+          future: [],
+          selectedNodeIds: [],
+          selectedConnectionIds: [],
+          selectedAnnotationIds: [],
+        });
+        void saveProjectToDb(fresh);
+        void setMetaValue('activeProjectId', fresh.id);
+        return;
+      }
+
+      if (s.activeProjectId === id && !s.isViewingShared) {
+        const nextActive = remaining[0];
+        const cloned = cloneSnapshot(nextActive.scene);
+        set({
+          activeProjectId: nextActive.id,
+          projects: remaining,
+          projectName: nextActive.name,
+          nodes: cloned.nodes,
+          connections: cloned.connections,
+          annotations: cloned.annotations,
+          past: [],
+          future: [],
+          selectedNodeIds: [],
+          selectedConnectionIds: [],
+          selectedAnnotationIds: [],
+        });
+        void setMetaValue('activeProjectId', nextActive.id);
+      } else {
+        set({ projects: remaining });
+      }
+    },
+
+    loadSharedPayload: (payload) => {
+      const cloned = cloneSnapshot(payload.scene);
+      set({
+        isViewingShared: true,
+        sharedCustomEquipment: payload.customEquipment
+          ? structuredClone(payload.customEquipment)
+          : [],
+        projectName: payload.name,
+        nodes: cloned.nodes,
+        connections: cloned.connections,
+        annotations: cloned.annotations,
+        past: [],
+        future: [],
+        selectedNodeIds: [],
+        selectedConnectionIds: [],
+        selectedAnnotationIds: [],
+        highlightedNodeIds: [],
+        highlightedConnectionIds: [],
+      });
+    },
+
+    saveSharedAsProject: () => {
+      const s = get();
+      const now = new Date().toISOString();
+      const existingIds = new Set(s.customEquipment.map((c) => c.id));
+      const mergedCustom = [
+        ...s.customEquipment,
+        ...s.sharedCustomEquipment.filter((c) => !existingIds.has(c.id)),
+      ];
+      const saved: SavedProject = {
+        id: createId('proj'),
+        name: s.projectName.trim() || es.app.defaultProjectName,
+        createdAt: now,
+        updatedAt: now,
+        scene: cloneSnapshot({
+          nodes: s.nodes,
+          connections: s.connections,
+          annotations: s.annotations,
+        }),
+      };
+      const nextProjects = sortProjectsByUpdated([saved, ...s.projects]);
+      set({
+        activeProjectId: saved.id,
+        projects: nextProjects,
+        isViewingShared: false,
+        sharedCustomEquipment: [],
+        customEquipment: mergedCustom,
+      });
+      void saveProjectToDb(saved);
+      void setMetaValue('activeProjectId', saved.id);
+      if (mergedCustom.length !== s.customEquipment.length) {
+        void saveCustomEquipmentToDb(mergedCustom);
+      }
+      return saved;
+    },
+
+    exitSharedView: () => {
+      const s = get();
+      const active =
+        s.projects.find((p) => p.id === s.activeProjectId) ?? s.projects[0];
+      if (!active) {
+        set({ isViewingShared: false, sharedCustomEquipment: [] });
+        return;
+      }
+      const cloned = cloneSnapshot(active.scene);
+      set({
+        activeProjectId: active.id,
+        isViewingShared: false,
+        sharedCustomEquipment: [],
+        projectName: active.name,
+        nodes: cloned.nodes,
+        connections: cloned.connections,
+        annotations: cloned.annotations,
+        past: [],
+        future: [],
+        selectedNodeIds: [],
+        selectedConnectionIds: [],
+        selectedAnnotationIds: [],
+        highlightedNodeIds: [],
+        highlightedConnectionIds: [],
+      });
+    },
+
     setProjectName: (projectName) => {
       set({ projectName });
       persistCurrent();
@@ -241,19 +530,34 @@ export const useCanvasStore = create<CanvasStore>((set, get) => {
     toggleTheme: () => {
       const next = get().theme === 'dark' ? 'light' : 'dark';
       set({ theme: next });
+      void setMetaValue('theme', next);
       try {
-        if (typeof window !== 'undefined') window.localStorage.setItem(THEME_KEY, next);
+        if (typeof window !== 'undefined') window.localStorage.setItem(LEGACY_THEME_KEY, next);
       } catch {
         // ignore
       }
     },
     setTheme: (theme) => {
       set({ theme });
+      void setMetaValue('theme', theme);
       try {
-        if (typeof window !== 'undefined') window.localStorage.setItem(THEME_KEY, theme);
+        if (typeof window !== 'undefined') window.localStorage.setItem(LEGACY_THEME_KEY, theme);
       } catch {
         // ignore
       }
+    },
+    setLocale: (locale) => {
+      set({ locale });
+      void setMetaValue('locale', locale);
+      try {
+        if (typeof window !== 'undefined') window.localStorage.setItem(LEGACY_LOCALE_KEY, locale);
+      } catch {
+        // ignore
+      }
+    },
+    toggleLocale: () => {
+      const next: Locale = get().locale === 'es' ? 'en' : 'es';
+      get().setLocale(next);
     },
     toggleMinimap: () => set((s) => ({ showMinimap: !s.showMinimap })),
     setGridStyle: (gridStyle) => set({ gridStyle }),
@@ -769,18 +1073,16 @@ export const useCanvasStore = create<CanvasStore>((set, get) => {
         id: createId('custom'),
         createdAt: new Date().toISOString(),
       };
-      set((s) => ({
-        customEquipment: [full, ...s.customEquipment],
-      }));
-      persistCurrent();
+      const nextList = [full, ...get().customEquipment];
+      set({ customEquipment: nextList });
+      void saveCustomEquipmentToDb(nextList);
       return full;
     },
 
     deleteCustomEquipment: (id) => {
-      set((s) => ({
-        customEquipment: s.customEquipment.filter((c) => c.id !== id),
-      }));
-      persistCurrent();
+      const nextList = get().customEquipment.filter((c) => c.id !== id);
+      set({ customEquipment: nextList });
+      void saveCustomEquipmentToDb(nextList);
     },
 
     loadScene: (scene, projectName) => {
@@ -809,6 +1111,8 @@ export const useCanvasStore = create<CanvasStore>((set, get) => {
       ];
       const cloned = cloneSnapshot(file.scene);
       set({
+        isViewingShared: false,
+        sharedCustomEquipment: [],
         projectName: file.name,
         nodes: cloned.nodes,
         connections: cloned.connections,
@@ -820,6 +1124,9 @@ export const useCanvasStore = create<CanvasStore>((set, get) => {
         highlightedNodeIds: [],
         highlightedConnectionIds: [],
       });
+      if (mergedCustom.length > existingIds.size) {
+        void saveCustomEquipmentToDb(mergedCustom);
+      }
       persistCurrent();
     },
 

@@ -280,3 +280,20 @@ export interface TemplateDef {
   badge?: string;
   scene: SceneSnapshot;
 }
+
+export type Locale = 'es' | 'en';
+
+export interface SavedProject {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  scene: SceneSnapshot;
+}
+
+export interface SharedPayload {
+  v: 1;
+  name: string;
+  scene: SceneSnapshot;
+  customEquipment?: CustomEquipmentDef[];
+}

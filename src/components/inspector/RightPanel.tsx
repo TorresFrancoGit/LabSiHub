@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { getCatalogDef } from '../../catalog/registry';
 import { getNodeWorldBounds } from '../../engine/geometry';
-import { es } from '../../i18n/es';
+import { useI18n } from '../../i18n';
 import { useCanvasStore } from '../../store/useCanvasStore';
 import type {
   EquipmentNode,
@@ -73,10 +73,12 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onEditIssueTarget,
   onSaveSelectionAsCustom,
 }) => {
+  const { t } = useI18n();
   const nodes = useCanvasStore((s) => s.nodes);
   const connections = useCanvasStore((s) => s.connections);
   const annotations = useCanvasStore((s) => s.annotations);
   const customEquipment = useCanvasStore((s) => s.customEquipment);
+  const sharedCustomEquipment = useCanvasStore((s) => s.sharedCustomEquipment);
 
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const selectedConnectionIds = useCanvasStore((s) => s.selectedConnectionIds);
@@ -98,8 +100,11 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const ungroupSelected = useCanvasStore((s) => s.ungroupSelected);
 
   const customMap = useMemo(
-    () => Object.fromEntries(customEquipment.map((c) => [c.id, c])),
-    [customEquipment],
+    () =>
+      Object.fromEntries(
+        [...customEquipment, ...sharedCustomEquipment].map((c) => [c.id, c]),
+      ),
+    [customEquipment, sharedCustomEquipment],
   );
 
   const boundsLookup = (n: EquipmentNode) => getNodeWorldBounds(n, getCatalogDef, customMap);
@@ -135,7 +140,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           }`}
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
-          Propiedades
+          {t.inspector.tabProperties}
         </button>
         <button
           type="button"
@@ -146,7 +151,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
-          <span>Validación</span>
+          <span>{t.inspector.tabValidation}</span>
           {issues.length > 0 && (
             <span
               className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
@@ -165,7 +170,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
       <button
         type="button"
         onClick={() => onChangeTab(null)}
-        title="Cerrar panel"
+        title={t.inspector.closePanel}
         className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
       >
         <X className="h-3.5 w-3.5" />
@@ -178,30 +183,31 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     return (
       <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-80 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/95 dark:text-slate-100">
         {renderHeaderTabs()}
-        <div className="border-b border-slate-100 px-3.5 py-2">
-          <p className="text-[11px] font-medium text-slate-500">
-            {errors.length} error(es) · {warnings.length} advertencia(s) · {infos.length} tip(s)
+        <div className="border-b border-slate-100 px-3.5 py-2 dark:border-slate-800">
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            {errors.length} {t.inspector.errorsWord} · {warnings.length}{' '}
+            {t.inspector.warningsWord} · {infos.length} {t.inspector.tipsWord}
           </p>
         </div>
 
         <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
           {nodes.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center">
-              <p className="text-xs font-semibold text-slate-700">
-                {es.validation.emptyTitle}
+            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center dark:border-slate-700 dark:bg-slate-800/40">
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                {t.validation.emptyTitle}
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                {es.validation.emptyDescription}
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                {t.validation.emptyDescription}
               </p>
             </div>
           ) : issues.length === 0 ? (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-center">
-              <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-600" />
-              <p className="mt-2 text-xs font-bold text-emerald-900">
-                {es.validation.okTitle}
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-center dark:border-emerald-800 dark:bg-emerald-950/50">
+              <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-600 dark:text-emerald-400" />
+              <p className="mt-2 text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                {t.validation.okTitle}
               </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-emerald-800/85">
-                {es.validation.okDescription}
+              <p className="mt-1 text-[11px] leading-relaxed text-emerald-800/85 dark:text-emerald-300/85">
+                {t.validation.okDescription}
               </p>
             </div>
           ) : (
@@ -240,7 +246,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                       </p>
                       {issue.tip && (
                         <p className="mt-1.5 rounded-lg bg-white/85 px-2 py-1.5 text-[11px] leading-relaxed text-slate-600">
-                          <span className="font-semibold text-slate-800">Sugerencia: </span>
+                          <span className="font-semibold text-slate-800">
+                            {t.inspector.suggestion}
+                          </span>
                           {issue.tip}
                         </p>
                       )}
@@ -254,7 +262,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           className="mt-2 inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-700 shadow-2xs ring-1 ring-slate-200 transition hover:bg-sky-50"
                         >
                           <Wrench className="h-3 w-3" />
-                          Seleccionar y editar →
+                          {t.inspector.selectAndEdit}
                         </button>
                       )}
                     </div>
@@ -275,9 +283,11 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         {renderHeaderTabs()}
         <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
           <SlidersHorizontal className="h-7 w-7 text-slate-300" />
-          <p className="mt-2 text-xs font-semibold text-slate-700">Nada seleccionado</p>
+          <p className="mt-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+            {t.inspector.nothingSelected}
+          </p>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-            Hacé clic sobre un equipo, manguera o anotación en el lienzo para ajustar sus parámetros.
+            {t.inspector.nothingSelectedHint}
           </p>
         </div>
       </aside>
@@ -431,7 +441,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           <input
             type="text"
             value={typeof val === 'string' ? val : ''}
-            placeholder="Ej. Etanol, HCl 0,1 M..."
+            placeholder={t.inspector.textPlaceholder}
             onChange={(e) => updateNodeParams(node.id, { [field.key]: e.target.value })}
             className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-sky-400 focus:outline-none"
           />
@@ -442,11 +452,11 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     return (
       <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/95 dark:text-slate-100">
         {renderHeaderTabs()}
-        <div className="border-b border-slate-100 px-3.5 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600">
-            {def ? es.categories[def.category] : es.categories.custom}
+        <div className="border-b border-slate-100 px-3.5 py-2 dark:border-slate-800">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+            {def ? t.categories[def.category] : t.categories.custom}
           </p>
-          <h2 className="truncate text-xs font-bold text-slate-900">
+          <h2 className="truncate text-xs font-bold text-slate-900 dark:text-white">
             {def?.name ?? customDef?.name ?? node.type}
           </h2>
         </div>
@@ -455,7 +465,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           {/* Label */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-semibold text-slate-700">Etiqueta</label>
+              <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                {t.inspector.label}
+              </label>
               <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-500">
                 <input
                   type="checkbox"
@@ -463,13 +475,13 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   onChange={(e) => updateNode(node.id, { showLabel: e.target.checked })}
                   className="accent-sky-600"
                 />
-                Mostrar
+                {t.inspector.show}
               </label>
             </div>
             <input
               type="text"
               value={node.label}
-              placeholder="Ej. Balón 250 mL, R-101..."
+              placeholder={t.inspector.labelPlaceholder}
               onChange={(e) =>
                 updateNode(node.id, {
                   label: e.target.value,
@@ -482,21 +494,25 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
           {/* Parametric properties */}
           {def && def.paramSchema.length > 0 && (
-            <div className="space-y-2.5 border-t border-slate-100 pt-3">
-              <p className="text-[11px] font-semibold text-slate-800">
-                Parámetros del equipo
+            <div className="space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+              <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+                {t.inspector.equipmentParams}
               </p>
               {def.paramSchema.map(renderField)}
             </div>
           )}
 
           {/* Transform & Layers */}
-          <div className="space-y-2.5 border-t border-slate-100 pt-3">
-            <p className="text-[11px] font-semibold text-slate-800">Orientación y escala</p>
+          <div className="space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+            <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+              {t.inspector.orientationScale}
+            </p>
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-600">Rotación</span>
-                <span className="font-mono text-[11px] font-semibold text-slate-700">
+                <span className="text-[11px] text-slate-600 dark:text-slate-300">
+                  {t.inspector.rotation}
+                </span>
+                <span className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200">
                   {node.rotation}°
                 </span>
               </div>
@@ -514,7 +530,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => rotateSelected(-30)}
-                  title="Rotar -30°"
+                  title={t.inspector.rotateLeft30}
                   className="flex items-center justify-center rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <RotateCcw className="h-3 w-3" />
@@ -522,7 +538,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => updateNode(node.id, { rotation: 300 })}
-                  title="Ángulo refrigerante (-60°)"
+                  title={t.inspector.condenserAngle}
                   className="rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   -60°
@@ -530,7 +546,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => updateNode(node.id, { rotation: 0, flipX: false, flipY: false })}
-                  title="Restablecer orientación (0° sin espejado)"
+                  title={t.inspector.resetOrientation}
                   className="rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   0°
@@ -538,7 +554,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => rotateSelected(30)}
-                  title="Rotar +30°"
+                  title={t.inspector.rotateRight30}
                   className="flex items-center justify-center rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <RotateCw className="h-3 w-3" />
@@ -548,7 +564,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => flipSelectedX(boundsLookup)}
-                  title="Espejar horizontalmente (atajo X)"
+                  title={t.inspector.mirrorHTip}
                   className={`flex items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11px] font-semibold transition ${
                     node.flipX
                       ? 'border-sky-400 bg-sky-50 text-sky-700 dark:border-sky-500 dark:bg-sky-950/60 dark:text-sky-300'
@@ -556,12 +572,12 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   }`}
                 >
                   <FlipHorizontal2 className="h-3.5 w-3.5" />
-                  Espejar H
+                  {t.inspector.mirrorH}
                 </button>
                 <button
                   type="button"
                   onClick={() => flipSelectedY(boundsLookup)}
-                  title="Espejar verticalmente (atajo Y)"
+                  title={t.inspector.mirrorVTip}
                   className={`flex items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11px] font-semibold transition ${
                     node.flipY
                       ? 'border-sky-400 bg-sky-50 text-sky-700 dark:border-sky-500 dark:bg-sky-950/60 dark:text-sky-300'
@@ -569,15 +585,17 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   }`}
                 >
                   <FlipVertical2 className="h-3.5 w-3.5" />
-                  Espejar V
+                  {t.inspector.mirrorV}
                 </button>
               </div>
             </div>
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-600">Escala visual</span>
-                <span className="font-mono text-[11px] font-semibold text-slate-700">
+                <span className="text-[11px] text-slate-600 dark:text-slate-300">
+                  {t.inspector.visualScale}
+                </span>
+                <span className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200">
                   {Math.round(node.scale * 100)} %
                 </span>
               </div>
@@ -597,31 +615,31 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               <button
                 type="button"
                 onClick={() => reorderSelected('front')}
-                title="Traer al frente"
-                className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                title={t.inspector.bringFront}
+                className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 <ArrowUpToLine className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
                 onClick={() => reorderSelected('back')}
-                title="Enviar al fondo"
-                className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                title={t.inspector.sendBack}
+                className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 <ArrowDownToLine className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
                 onClick={duplicateSelected}
-                title="Duplicar (Ctrl+D)"
-                className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                title={t.canvas.duplicateTip}
+                className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 <Copy className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
                 onClick={deleteSelected}
-                title="Eliminar (Supr)"
+                title={t.canvas.deleteTip}
                 className="flex items-center justify-center gap-1 rounded-lg border border-red-200 bg-red-50/70 py-1.5 text-[10px] font-medium text-red-600 hover:bg-red-100"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -641,15 +659,19 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     return (
       <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/95 dark:text-slate-100">
         {renderHeaderTabs()}
-        <div className="border-b border-slate-100 px-3.5 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600">
-            Conexión / Flujo
+        <div className="border-b border-slate-100 px-3.5 py-2 dark:border-slate-800">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+            {t.inspector.connectionHeader}
           </p>
-          <h2 className="text-xs font-bold text-slate-900">Manguera o tubería</h2>
+          <h2 className="text-xs font-bold text-slate-900 dark:text-white">
+            {t.inspector.hoseOrPipe}
+          </h2>
         </div>
         <div className="flex-1 space-y-3.5 overflow-y-auto p-3.5">
           <div className="space-y-1">
-            <label className="text-[11px] font-medium text-slate-600">Tipo de fluido</label>
+            <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              {t.inspector.fluidType}
+            </label>
             <div className="grid grid-cols-1 gap-1">
               {FLUID_KEYS.map((fk) => (
                 <button
@@ -664,16 +686,18 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 >
                   <span
                     className="h-3 w-3 shrink-0 rounded-full"
-                    style={{ backgroundColor: es.fluids[fk].color }}
+                    style={{ backgroundColor: t.fluids[fk].color }}
                   />
-                  {es.fluids[fk].label}
+                  {t.fluids[fk].label}
                 </button>
               ))}
             </div>
           </div>
 
           <div className="space-y-1">
-            <label className="text-[11px] font-medium text-slate-600">Estilo de trazado</label>
+            <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              {t.inspector.routeStyle}
+            </label>
             <select
               value={conn.routeStyle}
               onChange={(e) =>
@@ -681,14 +705,16 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               }
               className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
             >
-              <option value="bezier">Manguera flexible (curva suave)</option>
-              <option value="orthogonal">Tubería técnica (ortogonal 90°)</option>
-              <option value="straight">Línea recta</option>
+              <option value="bezier">{t.inspector.routeBezier}</option>
+              <option value="orthogonal">{t.inspector.routeOrtho}</option>
+              <option value="straight">{t.inspector.routeStraight}</option>
             </select>
           </div>
 
           <div className="space-y-1">
-            <label className="text-[11px] font-medium text-slate-600">Sentido de flujo</label>
+            <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              {t.inspector.flowDir}
+            </label>
             <select
               value={conn.flowDirection}
               onChange={(e) =>
@@ -698,26 +724,30 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               }
               className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
             >
-              <option value="forward">Origen → Destino</option>
-              <option value="reverse">Destino → Origen (invertir)</option>
-              <option value="bidirectional">Bidireccional</option>
-              <option value="none">Sin indicador de flujo</option>
+              <option value="forward">{t.inspector.flowForward}</option>
+              <option value="reverse">{t.inspector.flowReverse}</option>
+              <option value="bidirectional">{t.inspector.flowBi}</option>
+              <option value="none">{t.inspector.flowNone}</option>
             </select>
           </div>
 
           <div className="space-y-1">
-            <label className="text-[11px] font-medium text-slate-600">Etiqueta sobre la línea</label>
+            <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              {t.inspector.lineLabel}
+            </label>
             <input
               type="text"
               value={conn.label ?? ''}
-              placeholder="Ej. Agua 15 °C, Vapor..."
+              placeholder={t.inspector.lineLabelPlaceholder}
               onChange={(e) => updateConnection(conn.id, { label: e.target.value })}
               className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
             />
           </div>
 
           <label className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5">
-            <span className="text-[11px] font-medium text-slate-700">Flujo animado</span>
+            <span className="text-[11px] font-medium text-slate-700">
+              {t.inspector.animatedFlow}
+            </span>
             <input
               type="checkbox"
               checked={conn.animated !== false}
@@ -732,7 +762,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 py-2 text-xs font-semibold text-red-600 hover:bg-red-100"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            Eliminar conexión
+            {t.inspector.deleteConnection}
           </button>
         </div>
       </aside>
@@ -747,16 +777,20 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     return (
       <aside className="fixed bottom-16 right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/95 dark:text-slate-100">
         {renderHeaderTabs()}
-        <div className="border-b border-slate-100 px-3.5 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600">
-            Anotación / Forma libre
+        <div className="border-b border-slate-100 px-3.5 py-2 dark:border-slate-800">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+            {t.inspector.annotationHeader}
           </p>
-          <h2 className="text-xs font-bold capitalize text-slate-900">{ann.kind}</h2>
+          <h2 className="text-xs font-bold capitalize text-slate-900 dark:text-white">
+            {ann.kind}
+          </h2>
         </div>
         <div className="flex-1 space-y-3 overflow-y-auto p-3.5">
           {(ann.kind === 'text' || ann.kind === 'zone' || ann.kind === 'rect') && (
             <div className="space-y-1">
-              <label className="text-[11px] font-medium text-slate-600">Texto</label>
+              <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                {t.inspector.text}
+              </label>
               <textarea
                 rows={3}
                 value={ann.text ?? ''}
@@ -768,7 +802,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
-              <label className="text-[11px] font-medium text-slate-600">Color línea/texto</label>
+              <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                {t.inspector.strokeColor}
+              </label>
               <input
                 type="color"
                 value={ann.strokeColor.startsWith('#') ? ann.strokeColor : '#0f172a'}
@@ -778,18 +814,20 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             </div>
             {(ann.kind === 'rect' || ann.kind === 'ellipse' || ann.kind === 'zone') && (
               <div className="space-y-1">
-                <label className="text-[11px] font-medium text-slate-600">Relleno</label>
+                <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                  {t.inspector.fillColor}
+                </label>
                 <select
                   value={ann.fillColor}
                   onChange={(e) => updateAnnotation(ann.id, { fillColor: e.target.value })}
-                  className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-[11px]"
+                  className="h-7 w-full rounded border border-slate-200 bg-white px-1.5 text-[11px] text-slate-800"
                 >
-                  <option value="transparent">Transparente</option>
-                  <option value="rgba(14, 165, 233, 0.08)">Celeste suave</option>
-                  <option value="rgba(20, 184, 166, 0.08)">Verde agua</option>
-                  <option value="rgba(245, 158, 11, 0.10)">Ámbar suave</option>
-                  <option value="rgba(139, 92, 246, 0.08)">Violeta suave</option>
-                  <option value="#ffffff">Blanco sólido</option>
+                  <option value="transparent">{t.inspector.fillTransparent}</option>
+                  <option value="rgba(14, 165, 233, 0.08)">{t.inspector.fillSky}</option>
+                  <option value="rgba(20, 184, 166, 0.08)">{t.inspector.fillTeal}</option>
+                  <option value="rgba(245, 158, 11, 0.10)">{t.inspector.fillAmber}</option>
+                  <option value="rgba(139, 92, 246, 0.08)">{t.inspector.fillViolet}</option>
+                  <option value="#ffffff">{t.inspector.fillWhite}</option>
                 </select>
               </div>
             )}
@@ -798,7 +836,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           {ann.kind === 'text' && (
             <div className="space-y-1">
               <div className="flex justify-between">
-                <label className="text-[11px] font-medium text-slate-600">Tamaño fuente</label>
+                <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                  {t.inspector.fontSize}
+                </label>
                 <span className="font-mono text-[11px]">{ann.fontSize ?? 14} px</span>
               </div>
               <input
@@ -816,7 +856,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           )}
 
           <label className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5">
-            <span className="text-[11px] font-medium text-slate-700">Trazo punteado</span>
+            <span className="text-[11px] font-medium text-slate-700">
+              {t.inspector.dashedStroke}
+            </span>
             <input
               type="checkbox"
               checked={Boolean(ann.dashed)}
@@ -831,7 +873,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 py-2 text-xs font-semibold text-red-600 hover:bg-red-100"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            Eliminar anotación
+            {t.inspector.deleteAnnotation}
           </button>
         </div>
       </aside>
@@ -843,11 +885,11 @@ export const RightPanel: React.FC<RightPanelProps> = ({
     <aside className="fixed right-3 top-16 z-20 flex w-76 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/95 dark:text-slate-100">
       {renderHeaderTabs()}
       <div className="p-3.5">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600">
-          Selección múltiple
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+          {t.inspector.multiSelection}
         </p>
-        <h2 className="text-xs font-bold text-slate-900">
-          {totalSelected} elemento(s) seleccionados
+        <h2 className="text-xs font-bold text-slate-900 dark:text-white">
+          {totalSelected} {t.inspector.selectedCount}
         </h2>
         <div className="mt-3 space-y-2">
           {selectedNodeIds.length > 0 && (
@@ -855,20 +897,20 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               <button
                 type="button"
                 onClick={() => flipSelectedX(boundsLookup)}
-                title="Espejar selección horizontalmente (X)"
+                title={t.canvas.mirrorGroupH}
                 className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 <FlipHorizontal2 className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                Espejar H
+                {t.inspector.mirrorH}
               </button>
               <button
                 type="button"
                 onClick={() => flipSelectedY(boundsLookup)}
-                title="Espejar selección verticalmente (Y)"
+                title={t.canvas.mirrorGroupV}
                 className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 <FlipVertical2 className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                Espejar V
+                {t.inspector.mirrorV}
               </button>
             </div>
           )}
@@ -879,7 +921,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               <Group className="h-3.5 w-3.5" />
-              Agrupar
+              {t.actions.group}
             </button>
             <button
               type="button"
@@ -887,7 +929,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               <Ungroup className="h-3.5 w-3.5" />
-              Desagrupar
+              {t.actions.ungroup}
             </button>
           </div>
           <button
@@ -896,16 +938,16 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 py-2 text-xs font-semibold text-white hover:bg-teal-700"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            Guardar como pieza propia
+            {t.actions.saveAsCustom}
           </button>
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={duplicateSelected}
-              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               <Copy className="h-3.5 w-3.5" />
-              Duplicar
+              {t.actions.duplicate}
             </button>
             <button
               type="button"
@@ -913,7 +955,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               className="flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Eliminar
+              {t.actions.delete}
             </button>
           </div>
         </div>

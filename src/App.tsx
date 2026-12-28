@@ -1,13 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Dna, Factory, FlaskConical, Wind } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  Dna,
+  Factory,
+  FlaskConical,
+  Save,
+  Share2,
+  Wind,
+} from 'lucide-react';
 import { CATALOG_DEFS, getCatalogDef } from './catalog/registry';
 import { TEMPLATES } from './catalog/templates';
 import { LabCanvas } from './components/canvas/LabCanvas';
 import { MiniMap } from './components/canvas/MiniMap';
 import { RightPanel } from './components/inspector/RightPanel';
+import { AssessmentModal } from './components/modals/AssessmentModal';
 import { BomModal } from './components/modals/BomModal';
 import { CustomEquipmentModal } from './components/modals/CustomEquipmentModal';
 import { ExportModal } from './components/modals/ExportModal';
+import { ProjectsModal } from './components/modals/ProjectsModal';
 import { TemplatesModal } from './components/modals/TemplatesModal';
 import { CatalogSidebar } from './components/sidebar/CatalogSidebar';
 import { BottomBar } from './components/toolbar/BottomBar';
@@ -17,8 +29,16 @@ import {
   getNodeWorldPorts,
   getSceneBounds,
 } from './engine/geometry';
+import {
+  buildShareUrl,
+  collectUsedCustomEquipment,
+  decodeSharePayload,
+  encodeSharePayload,
+  extractShareTokenFromHash,
+} from './engine/share';
 import { validateScene } from './engine/validator';
 import { computeFitViewport, stepZoomCentered, zoomAroundPoint } from './engine/zoom';
+import { useI18n } from './i18n';
 import { useCanvasStore } from './store/useCanvasStore';
 import type {
   CustomEquipmentDef,
@@ -29,24 +49,43 @@ import type {
 
 export function App() {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const { locale, t } = useI18n();
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [rightTab, setRightTab] = useState<'inspector' | 'validation' | null>(null);
+  const [projectsOpen, setProjectsOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [assessmentOpen, setAssessmentOpen] = useState(false);
   const [bomOpen, setBomOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [customModalOpen, setCustomModalOpen] = useState(false);
+  const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = useCallback((text: string, kind: 'ok' | 'error' = 'ok') => {
+    setToast({ kind, text });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  const projectName = useCanvasStore((s) => s.projectName);
   const nodes = useCanvasStore((s) => s.nodes);
   const connections = useCanvasStore((s) => s.connections);
   const annotations = useCanvasStore((s) => s.annotations);
   const customEquipment = useCanvasStore((s) => s.customEquipment);
+  const sharedCustomEquipment = useCanvasStore((s) => s.sharedCustomEquipment);
+  const isViewingShared = useCanvasStore((s) => s.isViewingShared);
   const viewport = useCanvasStore((s) => s.viewport);
   const theme = useCanvasStore((s) => s.theme);
 
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const selectedConnectionIds = useCanvasStore((s) => s.selectedConnectionIds);
   const selectedAnnotationIds = useCanvasStore((s) => s.selectedAnnotationIds);
+
+  const hydrateStorage = useCanvasStore((s) => s.hydrateStorage);
+  const loadSharedPayload = useCanvasStore((s) => s.loadSharedPayload);
+  const saveSharedAsProject = useCanvasStore((s) => s.saveSharedAsProject);
+  const exitSharedView = useCanvasStore((s) => s.exitSharedView);
 
   const setTool = useCanvasStore((s) => s.setTool);
   const setViewport = useCanvasStore((s) => s.setViewport);
@@ -67,14 +106,21 @@ export function App() {
   const ungroupSelected = useCanvasStore((s) => s.ungroupSelected);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
 
-  // Sync Tailwind dark mode class on root html element
+  // Sync Tailwind dark mode class & document language
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
 
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
   const customMap = useMemo(
-    () => Object.fromEntries(customEquipment.map((c) => [c.id, c])),
-    [customEquipment],
+    () =>
+      Object.fromEntries(
+        [...customEquipment, ...sharedCustomEquipment].map((c) => [c.id, c]),
+      ),
+    [customEquipment, sharedCustomEquipment],
   );
 
   const selectionSignature = `${selectedNodeIds.join(',')}|${selectedConnectionIds.join(',')}|${selectedAnnotationIds.join(',')}`;
@@ -90,8 +136,8 @@ export function App() {
   }, [selectionSignature]);
 
   const issues = useMemo(
-    () => validateScene(nodes, connections, getCatalogDef, customMap),
-    [nodes, connections, customMap],
+    () => validateScene(nodes, connections, getCatalogDef, customMap, locale),
+    [nodes, connections, customMap, locale],
   );
 
   const fitViewToBounds = useCallback(
@@ -101,7 +147,9 @@ export function App() {
       targetConns = useCanvasStore.getState().connections,
     ) => {
       const state = useCanvasStore.getState();
-      const cMap = Object.fromEntries(state.customEquipment.map((c) => [c.id, c]));
+      const cMap = Object.fromEntries(
+        [...state.customEquipment, ...state.sharedCustomEquipment].map((c) => [c.id, c]),
+      );
       const bounds = getSceneBounds(targetNodes, targetAnns, getCatalogDef, cMap, targetConns);
       if (!bounds) {
         setViewport({ x: 140, y: 80, zoom: 1 });
@@ -117,6 +165,97 @@ export function App() {
     },
     [setViewport, sidebarOpen, rightTab],
   );
+
+  const openShareFromHash = useCallback(async () => {
+    const token = extractShareTokenFromHash(window.location.hash);
+    if (!token) return;
+    try {
+      const payload = await decodeSharePayload(token);
+      loadSharedPayload(payload);
+      requestAnimationFrame(() => {
+        fitViewToBounds(payload.scene.nodes, payload.scene.annotations, payload.scene.connections);
+      });
+    } catch {
+      showToast(t.shareBanner.invalidLinkError, 'error');
+    }
+  }, [loadSharedPayload, fitViewToBounds, showToast, t.shareBanner.invalidLinkError]);
+
+  // Bootstrap IndexedDB + migrate legacy localStorage + inspect `#share=...`
+  useEffect(() => {
+    let active = true;
+    const init = async () => {
+      const hasShareHash = Boolean(extractShareTokenFromHash(window.location.hash));
+      if (hasShareHash) {
+        await openShareFromHash();
+      }
+      await hydrateStorage();
+      if (!active || hasShareHash) return;
+      const st = useCanvasStore.getState();
+      if (st.nodes.length > 0 || st.annotations.length > 0) {
+        requestAnimationFrame(() => fitViewToBounds());
+      }
+    };
+    void init();
+
+    const onHashChange = () => {
+      void openShareFromHash();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      active = false;
+      window.removeEventListener('hashchange', onHashChange);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const clearShareHashFromUrl = () => {
+    if (window.location.hash.startsWith('#share=')) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  };
+
+  const handleSaveSharedCopy = () => {
+    saveSharedAsProject();
+    clearShareHashFromUrl();
+    showToast(t.shareBanner.savedCopyToast, 'ok');
+  };
+
+  const handleExitSharedView = () => {
+    exitSharedView();
+    clearShareHashFromUrl();
+    requestAnimationFrame(() => fitViewToBounds());
+  };
+
+  const handleQuickShare = useCallback(async () => {
+    const st = useCanvasStore.getState();
+    if (st.nodes.length === 0 && st.annotations.length === 0) {
+      showToast(t.shareBanner.emptySceneError, 'error');
+      return;
+    }
+    try {
+      const scene = {
+        nodes: st.nodes,
+        connections: st.connections,
+        annotations: st.annotations,
+      };
+      const usedCustom = collectUsedCustomEquipment(scene, [
+        ...st.customEquipment,
+        ...st.sharedCustomEquipment,
+      ]);
+      const encoded = await encodeSharePayload({
+        v: 1,
+        name: st.projectName,
+        scene,
+        customEquipment: usedCustom,
+      });
+      const url = buildShareUrl(window.location.href, encoded.token);
+      await navigator.clipboard.writeText(url);
+      showToast(t.shareBanner.copiedToast, 'ok');
+    } catch {
+      // Fallback: open export modal where user can copy the URL manually
+      setExportOpen(true);
+    }
+  }, [showToast, t.shareBanner.copiedToast, t.shareBanner.emptySceneError]);
 
   const fitViewToSelection = useCallback(() => {
     const state = useCanvasStore.getState();
@@ -200,13 +339,12 @@ export function App() {
     const selNodes = state.nodes.filter((n) => state.selectedNodeIds.includes(n.id));
     if (selNodes.length === 0) return;
 
-    const name = window.prompt(
-      'Nombre para guardar esta selección en "Propias":',
-      'Ensamble propio',
-    );
+    const name = window.prompt(t.app.newCompositePrompt, t.app.newCompositeDefault);
     if (!name || !name.trim()) return;
 
-    const cMap = Object.fromEntries(state.customEquipment.map((c) => [c.id, c]));
+    const cMap = Object.fromEntries(
+      [...state.customEquipment, ...state.sharedCustomEquipment].map((c) => [c.id, c]),
+    );
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -252,14 +390,14 @@ export function App() {
 
     addCustomEquipment({
       name: name.trim(),
-      description: `Pieza compuesta de ${selNodes.length} elemento(s)`,
+      description: t.app.compositeDesc(selNodes.length),
       width,
       height,
       sourceKind: 'composite',
       compositeNodes,
       ports,
     });
-  }, [addCustomEquipment]);
+  }, [addCustomEquipment, t.app]);
 
   const handleFocusIssue = useCallback(
     (issue: ValidationIssue) => {
@@ -380,11 +518,15 @@ export function App() {
       else if (key === 'e') rotateSelected(15);
       else if (key === 'x') {
         const st = useCanvasStore.getState();
-        const cMap = Object.fromEntries(st.customEquipment.map((c) => [c.id, c]));
+        const cMap = Object.fromEntries(
+          [...st.customEquipment, ...st.sharedCustomEquipment].map((c) => [c.id, c]),
+        );
         flipSelectedX((n) => getNodeWorldBounds(n, getCatalogDef, cMap));
       } else if (key === 'y') {
         const st = useCanvasStore.getState();
-        const cMap = Object.fromEntries(st.customEquipment.map((c) => [c.id, c]));
+        const cMap = Object.fromEntries(
+          [...st.customEquipment, ...st.sharedCustomEquipment].map((c) => [c.id, c]),
+        );
         flipSelectedY((n) => getNodeWorldBounds(n, getCatalogDef, cMap));
       }
     };
@@ -417,6 +559,34 @@ export function App() {
     <div className="relative h-screen w-screen overflow-hidden bg-slate-50 dark:bg-slate-950">
       <LabCanvas svgRef={svgRef} />
 
+      {/* Shared Link Banner (non-destructive preview with Save Copy CTA) */}
+      {isViewingShared && (
+        <div className="fixed left-1/2 top-16 z-30 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-xl border border-sky-300 bg-sky-50/95 px-3.5 py-2 text-xs shadow-lg backdrop-blur dark:border-sky-700 dark:bg-sky-950/95">
+          <span className="flex items-center gap-1.5 font-semibold text-sky-900 dark:text-sky-200">
+            <Share2 className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+            {t.shareBanner.viewingLabel}{' '}
+            <strong className="max-w-[180px] truncate">{projectName}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={handleSaveSharedCopy}
+            className="flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs hover:bg-sky-700"
+          >
+            <Save className="h-3 w-3" />
+            {t.shareBanner.saveCopy}
+          </button>
+          <button
+            type="button"
+            onClick={handleExitSharedView}
+            className="flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-medium text-sky-800 hover:bg-sky-100 dark:border-sky-700 dark:bg-slate-900 dark:text-sky-200"
+          >
+            <ArrowLeft className="h-3 w-3" />
+            {t.shareBanner.backToMine}
+          </button>
+        </div>
+      )}
+
+      {/* Welcome Empty State */}
       {nodes.length === 0 && annotations.length === 0 && (
         <div className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center p-4">
           <div className="pointer-events-auto max-w-md rounded-2xl border border-slate-200/90 bg-white/94 p-6 text-center shadow-lg backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/94">
@@ -424,15 +594,14 @@ export function App() {
               <FlaskConical className="h-5 w-5" />
             </div>
             <h1 className="mt-3 text-base font-bold text-slate-900 dark:text-white">
-              Bienvenido a LabSiHub
+              {t.welcome.title}
             </h1>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              {CATALOG_DEFS.length} equipos paramétricos (vidrio, plástico, cerámica e ISO 10628) y{' '}
-              {TEMPLATES.length} plantillas listas para clases, guías e informes.
+              {t.welcome.subtitle(CATALOG_DEFS.length, TEMPLATES.length)}
             </p>
             <div className="mt-4 space-y-1.5 text-left">
               <p className="text-center text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Accesos rápidos a plantillas
+                {t.welcome.quickAccess}
               </p>
               <button
                 type="button"
@@ -440,7 +609,7 @@ export function App() {
                 className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-left text-xs font-semibold text-slate-800 transition hover:border-sky-400 hover:bg-sky-50/50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-sky-500"
               >
                 <Wind className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-                <span>Destilación por arrastre de vapor</span>
+                <span>{t.welcome.quickSteam}</span>
               </button>
               <button
                 type="button"
@@ -448,7 +617,7 @@ export function App() {
                 className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-left text-xs font-semibold text-slate-800 transition hover:border-emerald-400 hover:bg-emerald-50/50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-emerald-500"
               >
                 <Dna className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span>Biorreactor agitado aerobio (STR)</span>
+                <span>{t.welcome.quickBio}</span>
               </button>
               <button
                 type="button"
@@ -456,7 +625,7 @@ export function App() {
                 className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-left text-xs font-semibold text-slate-800 transition hover:border-violet-400 hover:bg-violet-50/50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-violet-500"
               >
                 <Factory className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" />
-                <span>Proceso: Intercambiador + Reactor + Columna</span>
+                <span>{t.welcome.quickPlant}</span>
               </button>
               <button
                 type="button"
@@ -464,10 +633,24 @@ export function App() {
                 className="flex w-full items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50/60 px-3.5 py-2 text-left text-xs font-semibold text-amber-900 transition hover:border-amber-400 hover:bg-amber-50 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200"
               >
                 <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <span>Desafío de clase: ¡Encontrá los 3 errores!</span>
+                <span>{t.welcome.quickChallenge}</span>
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Subtle Toast Notification */}
+      {toast && (
+        <div
+          className={`fixed bottom-16 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold shadow-lg ${
+            toast.kind === 'error'
+              ? 'bg-red-600 text-white'
+              : 'bg-slate-900 text-white dark:bg-sky-600'
+          }`}
+        >
+          {toast.kind === 'ok' && <Check className="h-3.5 w-3.5 text-emerald-400 dark:text-white" />}
+          {toast.text}
         </div>
       )}
 
@@ -479,7 +662,10 @@ export function App() {
           setRightTab((cur) => (cur === 'validation' ? null : 'validation'))
         }
         issues={issues}
+        onOpenProjects={() => setProjectsOpen(true)}
         onOpenTemplates={() => setTemplatesOpen(true)}
+        onOpenAssessment={() => setAssessmentOpen(true)}
+        onQuickShare={() => void handleQuickShare()}
         onOpenBom={() => setBomOpen(true)}
         onOpenExport={() => setExportOpen(true)}
       />
@@ -509,6 +695,24 @@ export function App() {
       <BottomBar
         onFitView={() => fitViewToBounds()}
         onFitSelection={fitViewToSelection}
+      />
+
+      <ProjectsModal
+        open={projectsOpen}
+        onClose={() => setProjectsOpen(false)}
+        onProjectOpened={() => {
+          clearShareHashFromUrl();
+          requestAnimationFrame(() => fitViewToBounds());
+        }}
+      />
+
+      <AssessmentModal
+        open={assessmentOpen}
+        onClose={() => setAssessmentOpen(false)}
+        svgRef={svgRef}
+        issues={issues}
+        onFocusIssue={handleFocusIssue}
+        onLoadDidacticChallenge={() => handleLoadTemplate(quickChallenge, false)}
       />
 
       <CustomEquipmentModal

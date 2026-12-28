@@ -17,7 +17,7 @@ import {
 import { CATALOG_DEFS, renderEquipmentGraphics } from '../../catalog/registry';
 import { SharedSvgDefs } from '../../catalog/svgPrimitives';
 import { TEMPLATES } from '../../catalog/templates';
-import { es } from '../../i18n/es';
+import { useI18n } from '../../i18n';
 import { useCanvasStore } from '../../store/useCanvasStore';
 import type {
   CatalogEquipmentDef,
@@ -117,6 +117,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
   onOpenCustomBuilder,
   onSaveSelectionAsCustom,
 }) => {
+  const { t } = useI18n();
   const [tab, setTab] = useState<'catalog' | 'templates' | 'custom'>('catalog');
   const [search, setSearch] = useState('');
   const [tplSearch, setTplSearch] = useState('');
@@ -198,7 +199,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
-          Equipos ({CATALOG_DEFS.length})
+          {t.sidebar.tabEquipment} ({CATALOG_DEFS.length})
         </button>
         <button
           type="button"
@@ -209,7 +210,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
-          Plantillas ({TEMPLATES.length})
+          {t.sidebar.tabTemplates} ({TEMPLATES.length})
         </button>
         <button
           type="button"
@@ -220,7 +221,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
           }`}
         >
-          Propias
+          {t.sidebar.tabCustom}
           {customEquipment.length > 0 && (
             <span className="ml-1 rounded-full bg-sky-100 px-1.5 text-[10px] text-sky-700 dark:bg-sky-900 dark:text-sky-300">
               {customEquipment.length}
@@ -239,7 +240,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Vidrio, PTFE, cerámica, biorreactor..."
+                placeholder={t.sidebar.searchEquipmentPlaceholder}
                 className="w-full rounded-lg border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-sky-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:focus:bg-slate-800"
               />
             </div>
@@ -254,7 +255,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                 }`}
               >
-                Todos
+                {t.sidebar.allCategories}
               </button>
               {CATEGORY_ORDER.map((cat) => (
                 <button
@@ -267,7 +268,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                   }`}
                 >
-                  {es.categoryShort[cat]}
+                  {t.categoryShort[cat]}
                 </button>
               ))}
             </div>
@@ -277,10 +278,10 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
             {totalMatches === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center dark:border-slate-700 dark:bg-slate-800/40">
                 <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Sin coincidencias
+                  {t.sidebar.noMatchesTitle}
                 </p>
                 <p className="mt-1 text-[11px] text-slate-400">
-                  Probá con otro término o creá una pieza en la pestaña "Propias".
+                  {t.sidebar.noMatchesBody}
                 </p>
               </div>
             ) : (
@@ -302,7 +303,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
                     >
                       <span className="flex items-center gap-1.5">
                         <Icon className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
-                        <span className="truncate">{es.categories[cat]}</span>
+                        <span className="truncate">{t.categories[cat]}</span>
                         <span className="text-[10px] font-normal text-slate-400">
                           ({items.length})
                         </span>
@@ -352,19 +353,19 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
                 type="text"
                 value={tplSearch}
                 onChange={(e) => setTplSearch(e.target.value)}
-                placeholder="Buscar arrastre, biorreactor, RO..."
+                placeholder={t.sidebar.searchTemplatesPlaceholder}
                 className="w-full rounded-lg border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-sky-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100"
               />
             </div>
             <div className="flex flex-wrap gap-1">
               {(
                 [
-                  { id: 'all', label: 'Todas' },
-                  { id: 'destilacion', label: 'Destilación' },
-                  { id: 'laboratorio', label: 'Lab.' },
-                  { id: 'bioprocesos', label: 'Bio' },
-                  { id: 'operaciones', label: 'Op. Unit.' },
-                  { id: 'didactico', label: 'Retos' },
+                  { id: 'all', label: t.sidebar.allTemplates },
+                  { id: 'destilacion', label: t.sidebar.catDist },
+                  { id: 'laboratorio', label: t.sidebar.catLab },
+                  { id: 'bioprocesos', label: t.sidebar.catBio },
+                  { id: 'operaciones', label: t.sidebar.catOps },
+                  { id: 'didactico', label: t.sidebar.catChallenge },
                 ] as const
               ).map((chip) => (
                 <button
@@ -384,10 +385,10 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
             <div className="flex flex-wrap gap-1 pt-0.5">
               {(
                 [
-                  { id: 'all', label: 'Nivel: Todos' },
-                  { id: 'simple', label: 'Simple' },
-                  { id: 'media', label: 'Media' },
-                  { id: 'compleja', label: 'Compleja' },
+                  { id: 'all', label: t.sidebar.levelAll },
+                  { id: 'simple', label: t.sidebar.levelSimple },
+                  { id: 'media', label: t.sidebar.levelMedia },
+                  { id: 'compleja', label: t.sidebar.levelCompleja },
                 ] as const
               ).map((chip) => (
                 <button
@@ -427,7 +428,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
                   </span>
                   {tpl.difficulty && (
                     <span
-                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold capitalize ${
+                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold ${
                         tpl.difficulty === 'simple'
                           ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
                           : tpl.difficulty === 'media'
@@ -435,7 +436,11 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
                             : 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
                       }`}
                     >
-                      {tpl.difficulty}
+                      {tpl.difficulty === 'simple'
+                        ? t.sidebar.levelSimple
+                        : tpl.difficulty === 'media'
+                          ? t.sidebar.levelMedia
+                          : t.sidebar.levelCompleja}
                     </span>
                   )}
                 </div>
@@ -458,7 +463,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
               className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-sky-700"
             >
               <Plus className="h-3.5 w-3.5" />
-              {es.actions.newCustomPiece}
+              {t.actions.newCustomPiece}
             </button>
             <button
               type="button"
@@ -467,7 +472,7 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
               className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <Sparkles className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-              Guardar selección actual ({selectedCount})
+              {t.sidebar.saveSelection} ({selectedCount})
             </button>
           </div>
 
@@ -475,10 +480,10 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
             {customEquipment.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center dark:border-slate-700 dark:bg-slate-800/40">
                 <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Todavía no creaste piezas propias
+                  {t.sidebar.emptyCustomTitle}
                 </p>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-                  Podés importar o dibujar un SVG con puertos propios, o agrupar elementos del lienzo para reutilizarlos.
+                  {t.sidebar.emptyCustomBody}
                 </p>
               </div>
             ) : (
@@ -500,15 +505,15 @@ export const CatalogSidebar: React.FC<CatalogSidebarProps> = ({
                         {item.name}
                       </p>
                       <p className="text-[10px] text-slate-400">
-                        {item.ports.length} puerto(s) ·{' '}
-                        {item.sourceKind === 'composite' ? 'Compuesta' : 'SVG'}
+                        {item.ports.length} {t.sidebar.portsCount} ·{' '}
+                        {item.sourceKind === 'composite' ? t.sidebar.compositeKind : 'SVG'}
                       </p>
                     </div>
                   </button>
                   <button
                     type="button"
                     onClick={() => deleteCustomEquipment(item.id)}
-                    title="Eliminar pieza de mi biblioteca"
+                    title={t.sidebar.deleteCustomTip}
                     className="rounded-lg p-1.5 text-slate-400 opacity-70 transition hover:bg-red-50 hover:text-red-600 group-hover:opacity-100 dark:hover:bg-red-950"
                   >
                     <Trash2 className="h-3.5 w-3.5" />

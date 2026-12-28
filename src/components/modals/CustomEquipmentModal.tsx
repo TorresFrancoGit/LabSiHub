@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Crosshair, Plus, Trash2, Upload, X } from 'lucide-react';
 import { sanitizeSvgMarkup } from '../../catalog/registry';
 import { SharedSvgDefs } from '../../catalog/svgPrimitives';
-import { es } from '../../i18n/es';
+import { useI18n } from '../../i18n';
 import type {
   CustomEquipmentDef,
   JointSize,
@@ -66,7 +66,8 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
   onClose,
   onCreate,
 }) => {
-  const [name, setName] = useState('Equipo personalizado');
+  const { t } = useI18n();
+  const [name, setName] = useState(t.customModal.defaultName);
   const [description, setDescription] = useState('');
   const [width, setWidth] = useState(STARTER_SHAPES[0].width);
   const [height, setHeight] = useState(STARTER_SHAPES[0].height);
@@ -76,7 +77,7 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
   const [newPortKind, setNewPortKind] = useState<PortKind>('ground-joint-female');
   const [newPortJoint, setNewPortJoint] = useState<JointSize>('24/40');
   const [newPortAngle, setNewPortAngle] = useState(270);
-  const [newPortLabel, setNewPortLabel] = useState('Puerto');
+  const [newPortLabel, setNewPortLabel] = useState(t.customModal.defaultPortLabel);
 
   const previewSvgRef = useRef<SVGSVGElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -171,10 +172,10 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
           <div>
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Constructor de pieza no tradicional / personalizada
+              {t.customModal.title}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Elegí una base, pegá o importá un SVG y hacé clic sobre el dibujo para ubicar puertos de conexión.
+              {t.customModal.subtitle}
             </p>
           </div>
           <button
@@ -198,7 +199,11 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
                   onClick={() => applyStarter(s.id)}
                   className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-sky-400 hover:bg-sky-50"
                 >
-                  {s.label}
+                  {s.id === 'glass-vessel'
+                    ? t.customModal.starterGlass
+                    : s.id === 'process-module'
+                      ? t.customModal.starterModule
+                      : t.customModal.starterColumn}
                 </button>
               ))}
               <button
@@ -207,7 +212,7 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
                 className="flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
               >
                 <Upload className="h-3 w-3" />
-                Importar .svg
+                {t.customModal.importSvg}
               </button>
               <input
                 ref={fileInputRef}
@@ -221,7 +226,7 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
             <div className="relative flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-sky-300 bg-slate-50 p-4">
               <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-sky-700">
                 <Crosshair className="h-3.5 w-3.5" />
-                Hacé clic sobre la figura para agregar un puerto
+                {t.customModal.clickToAddPort}
               </div>
               <svg
                 ref={previewSvgRef}
@@ -243,7 +248,7 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
             {/* Port configuration for next click */}
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
               <p className="text-[11px] font-semibold text-slate-700">
-                Configuración del próximo puerto al hacer clic:
+                {t.customModal.nextPortConfig}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <select
@@ -251,9 +256,9 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
                   onChange={(e) => setNewPortKind(e.target.value as PortKind)}
                   className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
                 >
-                  {(Object.keys(es.ports) as PortKind[]).map((k) => (
+                  {(Object.keys(t.ports) as PortKind[]).map((k) => (
                     <option key={k} value={k}>
-                      {es.ports[k]}
+                      {t.ports[k]}
                     </option>
                   ))}
                 </select>
@@ -262,10 +267,10 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
                   onChange={(e) => setNewPortAngle(Number(e.target.value))}
                   className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
                 >
-                  <option value={270}>Dirección: Arriba (270°)</option>
-                  <option value={90}>Dirección: Abajo (90°)</option>
-                  <option value={180}>Dirección: Izquierda (180°)</option>
-                  <option value={0}>Dirección: Derecha (0°)</option>
+                  <option value={270}>{t.customModal.dirUp}</option>
+                  <option value={90}>{t.customModal.dirDown}</option>
+                  <option value={180}>{t.customModal.dirLeft}</option>
+                  <option value={0}>{t.customModal.dirRight}</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -273,7 +278,7 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
                   type="text"
                   value={newPortLabel}
                   onChange={(e) => setNewPortLabel(e.target.value)}
-                  placeholder="Etiqueta puerto"
+                  placeholder={t.customModal.portLabelPlaceholder}
                   className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
                 />
                 {(newPortKind === 'ground-joint-female' || newPortKind === 'ground-joint-male') && (
@@ -282,11 +287,11 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
                     onChange={(e) => setNewPortJoint(e.target.value as JointSize)}
                     className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
                   >
-                    <option value="14/20">Esmerilado 14/20</option>
-                    <option value="19/22">Esmerilado 19/22</option>
-                    <option value="24/40">Esmerilado 24/40</option>
-                    <option value="29/32">Esmerilado 29/32</option>
-                    <option value="liso">Boca lisa</option>
+                    <option value="14/20">14/20</option>
+                    <option value="19/22">19/22</option>
+                    <option value="24/40">24/40</option>
+                    <option value="29/32">29/32</option>
+                    <option value="liso">{t.customModal.plainRim}</option>
                   </select>
                 )}
               </div>
@@ -296,85 +301,95 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
           {/* Right: Metadata, SVG code & placed ports list */}
           <div className="space-y-3">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700">Nombre de la pieza</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                {t.customModal.pieceName}
+              </label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Ej. Reactor fotoquímico, Celda electroquímica..."
-                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs focus:border-sky-400 focus:outline-none"
+                placeholder={t.customModal.pieceNamePlaceholder}
+                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs focus:border-sky-400 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <label className="text-[11px] font-medium text-slate-600">Ancho (px)</label>
+                <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                  {t.customModal.widthPx}
+                </label>
                 <input
                   type="number"
                   min={32}
                   max={500}
                   value={width}
                   onChange={(e) => setWidth(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
+                  className="w-full rounded-lg border border-slate-200 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] font-medium text-slate-600">Alto (px)</label>
+                <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                  {t.customModal.heightPx}
+                </label>
                 <input
                   type="number"
                   min={32}
                   max={500}
                   value={height}
                   onChange={(e) => setHeight(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
+                  className="w-full rounded-lg border border-slate-200 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <label className="text-[11px] font-medium text-slate-600">Descripción breve (opcional)</label>
+              <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                {t.customModal.shortDesc}
+              </label>
               <input
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Uso en laboratorio o práctica"
-                className="w-full rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
+                placeholder={t.customModal.shortDescPlaceholder}
+                className="w-full rounded-lg border border-slate-200 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-[11px] font-medium text-slate-600">
-                Código SVG interno (editable)
+              <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                {t.customModal.svgCode}
               </label>
               <textarea
                 rows={4}
                 value={svgMarkup}
                 onChange={(e) => setSvgMarkup(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2 font-mono text-[11px] text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2 font-mono text-[11px] text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               />
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-slate-700">
-                  Puertos colocados ({ports.length})
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  {t.customModal.placedPorts} ({ports.length})
                 </label>
               </div>
-              <div className="max-h-36 space-y-1 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/70 p-2">
+              <div className="max-h-36 space-y-1 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-800/40">
                 {ports.length === 0 ? (
                   <p className="py-2 text-center text-[11px] text-slate-400">
-                    Sin puertos todavía. Hacé clic en la vista previa.
+                    {t.customModal.noPortsYet}
                   </p>
                 ) : (
                   ports.map((p) => (
                     <div
                       key={p.id}
-                      className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px]"
+                      className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] dark:border-slate-700 dark:bg-slate-900"
                     >
                       <div>
-                        <span className="font-semibold text-slate-800">{p.label}</span>{' '}
+                        <span className="font-semibold text-slate-800 dark:text-slate-100">
+                          {p.label}
+                        </span>{' '}
                         <span className="text-slate-400">
-                          · {es.ports[p.kind]} ({p.x}, {p.y})
+                          · {t.ports[p.kind]} ({p.x}, {p.y})
                         </span>
                       </div>
                       <button
@@ -399,14 +414,14 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
             onClick={onClose}
             className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
-            Cancelar
+            {t.actions.cancel}
           </button>
           <button
             type="button"
             onClick={() => handleSubmit(false)}
             className="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-100"
           >
-            Guardar en Mis piezas
+            {t.customModal.saveOnly}
           </button>
           <button
             type="button"
@@ -414,7 +429,7 @@ export const CustomEquipmentModal: React.FC<CustomEquipmentModalProps> = ({
             className="flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-sky-700"
           >
             <Plus className="h-3.5 w-3.5" />
-            Guardar e insertar en lienzo
+            {t.customModal.saveAndInsert}
           </button>
         </div>
       </div>

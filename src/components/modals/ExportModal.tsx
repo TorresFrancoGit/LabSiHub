@@ -1,5 +1,14 @@
 import React, { useRef, useState } from 'react';
-import { Download, FileCode2, FileImage, FileJson, FolderOpen, X } from 'lucide-react';
+import {
+  Check,
+  Download,
+  FileCode2,
+  FileImage,
+  FileJson,
+  FolderOpen,
+  Link2,
+  X,
+} from 'lucide-react';
 import { getCatalogDef } from '../../catalog/registry';
 import {
   buildStandaloneSvgString,
@@ -9,6 +18,12 @@ import {
   triggerFileDownload,
 } from '../../engine/exporter';
 import { getSceneBounds } from '../../engine/geometry';
+import {
+  buildShareUrl,
+  collectUsedCustomEquipment,
+  encodeSharePayload,
+} from '../../engine/share';
+import { useI18n } from '../../i18n';
 import { useCanvasStore } from '../../store/useCanvasStore';
 
 interface ExportModalProps {
@@ -18,11 +33,14 @@ interface ExportModalProps {
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef }) => {
+  const { locale, t } = useI18n();
   const [background, setBackground] = useState<'white' | 'paper' | 'dark' | 'transparent'>('white');
   const [includeGrid, setIncludeGrid] = useState(false);
   const [pngScale, setPngScale] = useState<1 | 2 | 3>(2);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -31,9 +49,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
   const connections = useCanvasStore((s) => s.connections);
   const annotations = useCanvasStore((s) => s.annotations);
   const customEquipment = useCanvasStore((s) => s.customEquipment);
+  const sharedCustomEquipment = useCanvasStore((s) => s.sharedCustomEquipment);
   const loadProjectFile = useCanvasStore((s) => s.loadProjectFile);
 
   if (!open) return null;
+
+  const allCustom = [...customEquipment, ...sharedCustomEquipment];
 
   const safeFileName =
     (projectName || 'montaje-labsihub')
@@ -43,10 +64,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
 
   const getExportSvg = () => {
     const svgEl = svgRef.current;
-    if (!svgEl) throw new Error('Lienzo SVG no disponible.');
-    const customMap = Object.fromEntries(customEquipment.map((c) => [c.id, c]));
+    if (!svgEl) throw new Error(t.exportModal.errNoSvg);
+    const customMap = Object.fromEntries(allCustom.map((c) => [c.id, c]));
     const bounds = getSceneBounds(nodes, annotations, getCatalogDef, customMap, connections);
-    if (!bounds) throw new Error('Agregá al menos un equipo o anotación antes de exportar.');
+    if (!bounds) throw new Error(t.exportModal.errEmpty);
     return buildStandaloneSvgString(svgEl, bounds, {
       background,
       includeGrid,
@@ -62,9 +83,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
         new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' }),
         `${safeFileName}.svg`,
       );
-      setStatusMsg('Archivo SVG descargado correctamente.');
+      setStatusMsg(t.exportModal.svgDone);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Error al exportar SVG.');
+      setErrorMsg(err instanceof Error ? err.message : t.exportModal.errNoSvg);
     }
   };
 
@@ -74,9 +95,39 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
       const { svgString, width, height } = getExportSvg();
       const blob = await svgStringToPngBlob(svgString, width, height, pngScale);
       triggerFileDownload(blob, `${safeFileName}_${pngScale}x.png`);
-      setStatusMsg(`Imagen PNG (${pngScale}x) descargada correctamente.`);
+      setStatusMsg(t.exportModal.pngDone(pngScale));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Error al exportar PNG.');
+      setErrorMsg(err instanceof Error ? err.message : t.exportModal.errNoSvg);
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    try {
+      setErrorMsg(null);
+      if (nodes.length === 0 && annotations.length === 0) {
+        setErrorMsg(t.shareBanner.emptySceneError);
+        return;
+      }
+      const scene = { nodes, connections, annotations };
+      const usedCustom = collectUsedCustomEquipment(scene, allCustom);
+      const encoded = await encodeSharePayload({
+        v: 1,
+        name: projectName,
+        scene,
+        customEquipment: usedCustom,
+      });
+      const url = buildShareUrl(window.location.href, encoded.token);
+      setShareUrl(url);
+      try {
+        await navigator.clipboard.writeText(url);
+      } catch {
+        // Clipboard permission fallback: URL is still shown in input below
+      }
+      setShareCopied(true);
+      setStatusMsg(t.exportModal.shareCopied);
+      setTimeout(() => setShareCopied(false), 2200);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : t.shareBanner.invalidLinkError);
     }
   };
 
@@ -84,13 +135,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
     const json = serializeProject(
       projectName,
       { nodes, connections, annotations },
-      customEquipment,
+      allCustom,
+      locale,
     );
     triggerFileDownload(
       new Blob([json], { type: 'application/json;charset=utf-8' }),
       `${safeFileName}.labsihub.json`,
     );
-    setStatusMsg('Proyecto .labsihub.json guardado.');
+    setStatusMsg(t.exportModal.jsonDone);
   };
 
   const handleOpenJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -99,24 +151,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
     try {
       setErrorMsg(null);
       const text = await file.text();
-      const parsed = parseProject(text);
+      const parsed = parseProject(text, locale);
       loadProjectFile(parsed);
-      setStatusMsg(`Proyecto "${parsed.name}" cargado.`);
+      setStatusMsg(t.exportModal.loadedMsg(parsed.name));
       setTimeout(onClose, 500);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'No se pudo abrir el archivo.');
+      setErrorMsg(err instanceof Error ? err.message : t.exportModal.errNoSvg);
     }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
           <div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">Exportar y Proyecto</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Descargá tu montaje para informes, guías, presentaciones o para compartir con estudiantes.
-            </p>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              {t.exportModal.title}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t.exportModal.subtitle}</p>
           </div>
           <button
             type="button"
@@ -127,18 +179,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
           </button>
         </div>
 
-        <div className="space-y-4 p-5">
+        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+          {/* Vector / Image Export */}
           <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/50">
             <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-              Imagen / Vectorial (SVG y PNG)
+              {t.exportModal.imageSection}
             </p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {(
                 [
-                  { id: 'white', label: 'Blanco' },
-                  { id: 'paper', label: 'Papel' },
-                  { id: 'dark', label: 'Oscuro' },
-                  { id: 'transparent', label: 'Transparente' },
+                  { id: 'white', label: t.exportModal.bgWhite },
+                  { id: 'paper', label: t.exportModal.bgPaper },
+                  { id: 'dark', label: t.exportModal.bgDark },
+                  { id: 'transparent', label: t.exportModal.bgTransparent },
                 ] as const
               ).map((opt) => (
                 <button
@@ -157,7 +210,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-600 dark:text-slate-300">Resolución PNG</span>
+              <span className="text-xs text-slate-600 dark:text-slate-300">
+                {t.exportModal.pngResolution}
+              </span>
               <div className="flex gap-1.5">
                 {([1, 2, 3] as const).map((s) => (
                   <button
@@ -183,7 +238,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
                 onChange={(e) => setIncludeGrid(e.target.checked)}
                 className="accent-sky-600"
               />
-              Incluir grilla técnica de fondo
+              {t.exportModal.includeGrid}
             </label>
 
             <div className="grid grid-cols-2 gap-2 pt-1">
@@ -193,7 +248,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
                 className="flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-sky-700"
               >
                 <FileCode2 className="h-4 w-4" />
-                Descargar SVG
+                {t.exportModal.downloadSvg}
               </button>
               <button
                 type="button"
@@ -201,17 +256,51 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
                 className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600"
               >
                 <FileImage className="h-4 w-4" />
-                Descargar PNG ({pngScale}x)
+                {t.exportModal.downloadPng} ({pngScale}x)
               </button>
             </div>
           </div>
 
+          {/* Shareable Link (serverless gzip + base64url) */}
+          <div className="space-y-2.5 rounded-xl border border-sky-200/80 bg-sky-50/40 p-4 dark:border-sky-900 dark:bg-sky-950/30">
+            <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+              {t.exportModal.shareSection}
+            </p>
+            <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+              {t.exportModal.shareDesc}
+            </p>
+            <button
+              type="button"
+              onClick={handleCopyShareLink}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-600 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-sky-700"
+            >
+              {shareCopied ? <Check className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}
+              {shareCopied ? t.exportModal.shareCopied : t.exportModal.copyShareLink}
+            </button>
+            {shareUrl && (
+              <div className="space-y-1">
+                <input
+                  type="text"
+                  readOnly
+                  value={shareUrl}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="w-full rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 font-mono text-[10.5px] text-slate-700 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                />
+                <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                  {shareUrl.length} {t.exportModal.shareUrlChars}
+                  {shareUrl.length > 8000 ? ` · ${t.exportModal.shareLongWarning}` : ''}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* JSON Project File */}
           <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
             <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-              Archivo editable de proyecto (.labsihub.json)
+              {t.exportModal.projectFileSection}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Guarda el montaje completo y tus piezas personalizadas para seguir editando o compartir consignas en clase.
+              {t.exportModal.projectFileDesc}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -220,7 +309,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
                 className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 py-2 text-xs font-semibold text-slate-700 hover:border-sky-400 hover:bg-sky-50 hover:text-sky-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <FileJson className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                Guardar proyecto
+                {t.exportModal.saveJson}
               </button>
               <button
                 type="button"
@@ -228,7 +317,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, svgRef 
                 className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 py-2 text-xs font-semibold text-slate-700 hover:border-teal-400 hover:bg-teal-50 hover:text-teal-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <FolderOpen className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                Abrir archivo...
+                {t.exportModal.openJson}
               </button>
               <input
                 ref={fileInputRef}

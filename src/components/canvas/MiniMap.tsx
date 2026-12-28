@@ -1,6 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import { getCatalogDef } from '../../catalog/registry';
 import { getNodeWorldBounds, getSceneBounds } from '../../engine/geometry';
+import { useI18n } from '../../i18n';
 import { useCanvasStore } from '../../store/useCanvasStore';
 
 interface MiniMapProps {
@@ -8,10 +9,12 @@ interface MiniMapProps {
 }
 
 export const MiniMap: React.FC<MiniMapProps> = ({ rightOffsetPx }) => {
+  const { t } = useI18n();
   const nodes = useCanvasStore((s) => s.nodes);
   const annotations = useCanvasStore((s) => s.annotations);
   const connections = useCanvasStore((s) => s.connections);
   const customEquipment = useCanvasStore((s) => s.customEquipment);
+  const sharedCustomEquipment = useCanvasStore((s) => s.sharedCustomEquipment);
   const selectedNodeIds = useCanvasStore((s) => s.selectedNodeIds);
   const viewport = useCanvasStore((s) => s.viewport);
   const setViewport = useCanvasStore((s) => s.setViewport);
@@ -20,8 +23,11 @@ export const MiniMap: React.FC<MiniMapProps> = ({ rightOffsetPx }) => {
   const svgRef = useRef<SVGSVGElement>(null);
 
   const customMap = useMemo(
-    () => Object.fromEntries(customEquipment.map((c) => [c.id, c])),
-    [customEquipment],
+    () =>
+      Object.fromEntries(
+        [...customEquipment, ...sharedCustomEquipment].map((c) => [c.id, c]),
+      ),
+    [customEquipment, sharedCustomEquipment],
   );
 
   const mapData = useMemo(() => {
@@ -82,8 +88,10 @@ export const MiniMap: React.FC<MiniMapProps> = ({ rightOffsetPx }) => {
       className="fixed bottom-16 z-20 overflow-hidden rounded-xl border border-slate-200/90 bg-white/92 shadow-lg backdrop-blur transition-all dark:border-slate-700/90 dark:bg-slate-900/92"
     >
       <div className="flex items-center justify-between border-b border-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        <span>Mini-mapa</span>
-        <span className="font-mono">{nodes.length} eq.</span>
+        <span>{t.minimap.title}</span>
+        <span className="font-mono">
+          {nodes.length} {t.minimap.eqSuffix}
+        </span>
       </div>
       <svg
         ref={svgRef}

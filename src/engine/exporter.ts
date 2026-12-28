@@ -1,10 +1,11 @@
 import type {
   CustomEquipmentDef,
   EquipmentNode,
+  Locale,
   ProjectFile,
   SceneSnapshot,
 } from '../types/scene';
-import { es } from '../i18n/es';
+import { getLocaleDict } from '../i18n';
 import type { CatalogLookup, Rect } from './geometry';
 
 export interface BomItem {
@@ -19,11 +20,13 @@ export function serializeProject(
   name: string,
   scene: SceneSnapshot,
   customEquipment: CustomEquipmentDef[],
+  locale: Locale = 'es',
 ): string {
+  const dict = getLocaleDict(locale);
   const payload: ProjectFile = {
     format: 'labsihub-scene',
     version: 1,
-    name: name.trim() || es.app.defaultProjectName,
+    name: name.trim() || dict.app.defaultProjectName,
     savedAt: new Date().toISOString(),
     scene,
     customEquipment,
@@ -31,15 +34,20 @@ export function serializeProject(
   return JSON.stringify(payload, null, 2);
 }
 
-export function parseProject(jsonText: string): ProjectFile {
+export function parseProject(jsonText: string, locale: Locale = 'es'): ProjectFile {
+  const dict = getLocaleDict(locale);
   const parsed = JSON.parse(jsonText) as Partial<ProjectFile>;
   if (parsed.format !== 'labsihub-scene' || parsed.version !== 1 || !parsed.scene) {
-    throw new Error('El archivo no corresponde a un proyecto válido de LabSiHub (.labsihub.json).');
+    throw new Error(
+      locale === 'en'
+        ? 'File is not a valid LabSiHub project (.labsihub.json).'
+        : 'El archivo no corresponde a un proyecto válido de LabSiHub (.labsihub.json).',
+    );
   }
   return {
     format: 'labsihub-scene',
     version: 1,
-    name: typeof parsed.name === 'string' ? parsed.name : es.app.defaultProjectName,
+    name: typeof parsed.name === 'string' ? parsed.name : dict.app.defaultProjectName,
     savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : new Date().toISOString(),
     scene: {
       nodes: Array.isArray(parsed.scene.nodes) ? parsed.scene.nodes : [],
@@ -50,40 +58,47 @@ export function parseProject(jsonText: string): ProjectFile {
   };
 }
 
-function summarizeNodeDetail(node: EquipmentNode): string {
+function summarizeNodeDetail(node: EquipmentNode, locale: Locale): string {
+  const isEn = locale === 'en';
   const parts: string[] = [];
   if (node.params.volumeMl) parts.push(`${node.params.volumeMl} mL`);
-  if (node.params.necks && node.params.necks > 1) parts.push(`${node.params.necks} bocas`);
+  if (node.params.necks && node.params.necks > 1) {
+    parts.push(`${node.params.necks} ${isEn ? 'necks' : 'bocas'}`);
+  }
   if (node.params.variant) parts.push(node.params.variant);
   if (node.params.topJointSize && node.params.bottomJointSize) {
     parts.push(`${node.params.topJointSize} → ${node.params.bottomJointSize}`);
   } else if (node.params.jointSize && node.params.jointSize !== 'liso') {
-    parts.push(`esmerilado ${node.params.jointSize}`);
+    parts.push(`${isEn ? 'joint' : 'esmerilado'} ${node.params.jointSize}`);
   }
-  if (node.params.substanceName) parts.push(`contiene: ${node.params.substanceName}`);
-  return parts.join(' · ') || 'Estándar';
+  if (node.params.substanceName) {
+    parts.push(`${isEn ? 'contains:' : 'contiene:'} ${node.params.substanceName}`);
+  }
+  return parts.join(' · ') || (isEn ? 'Standard' : 'Estándar');
 }
 
 export function buildBom(
   nodes: EquipmentNode[],
   lookup: CatalogLookup,
   customMap: Record<string, CustomEquipmentDef>,
+  locale: Locale = 'es',
 ): BomItem[] {
+  const dict = getLocaleDict(locale);
   const map = new Map<string, BomItem>();
   for (const node of nodes) {
     let name = node.type;
-    let category: string = es.categories.custom;
+    let category: string = dict.categories.custom;
     if (node.type.startsWith('custom:')) {
       const def = customMap[node.type.slice('custom:'.length)];
-      name = def?.name ?? 'Pieza personalizada';
+      name = def?.name ?? (locale === 'en' ? 'Custom piece' : 'Pieza personalizada');
     } else {
       const def = lookup(node.type);
       if (def) {
         name = def.name;
-        category = es.categories[def.category];
+        category = dict.categories[def.category];
       }
     }
-    const detail = summarizeNodeDetail(node);
+    const detail = summarizeNodeDetail(node, locale);
     const key = `${node.type}::${detail}`;
     const existing = map.get(key);
     if (existing) {
@@ -92,26 +107,37 @@ export function buildBom(
       map.set(key, { key, name, category, detail, count: 1 });
     }
   }
-  return Array.from(map.values()).sort((a, b) =>
-    a.category.localeCompare(b.category, 'es') || a.name.localeCompare(b.name, 'es'),
+  return Array.from(map.values()).sort(
+    (a, b) =>
+      a.category.localeCompare(b.category, locale) || a.name.localeCompare(b.name, locale),
   );
 }
 
-export function bomToMarkdown(items: BomItem[], projectName: string): string {
+export function bomToMarkdown(
+  items: BomItem[],
+  projectName: string,
+  locale: Locale = 'es',
+): string {
+  const isEn = locale === 'en';
   const lines = [
-    `# Lista de materiales — ${projectName}`,
+    `# ${isEn ? 'Bill of materials' : 'Lista de materiales'} — ${projectName}`,
     '',
-    '| Cant. | Equipo | Categoría | Especificación |',
+    isEn
+      ? '| Qty. | Equipment | Category | Specification |'
+      : '| Cant. | Equipo | Categoría | Especificación |',
     '| :---: | :--- | :--- | :--- |',
     ...items.map((it) => `| ${it.count} | ${it.name} | ${it.category} | ${it.detail} |`),
   ];
   return lines.join('\n');
 }
 
-export function bomToCsv(items: BomItem[]): string {
+export function bomToCsv(items: BomItem[], locale: Locale = 'es'): string {
+  const isEn = locale === 'en';
   const escape = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
   const rows = [
-    ['Cantidad', 'Equipo', 'Categoria', 'Especificacion'],
+    isEn
+      ? ['Quantity', 'Equipment', 'Category', 'Specification']
+      : ['Cantidad', 'Equipo', 'Categoria', 'Especificacion'],
     ...items.map((it) => [it.count, it.name, it.category, it.detail]),
   ];
   return rows.map((r) => r.map(escape).join(',')).join('\n');

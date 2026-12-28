@@ -19,6 +19,7 @@ import {
   stepZoomCentered,
   zoomAroundPoint,
 } from '../../engine/zoom';
+import { useI18n } from '../../i18n';
 import { useCanvasStore } from '../../store/useCanvasStore';
 
 interface BottomBarProps {
@@ -27,6 +28,7 @@ interface BottomBarProps {
 }
 
 export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection }) => {
+  const { t } = useI18n();
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
 
   const viewport = useCanvasStore((s) => s.viewport);
@@ -75,7 +77,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
         {zoomMenuOpen && (
           <div className="absolute bottom-11 left-0 w-60 rounded-xl border border-slate-200 bg-white/98 p-3 shadow-xl backdrop-blur dark:border-slate-700 dark:bg-slate-900/98">
             <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-              <span>Nivel de zoom</span>
+              <span>{t.bottomBar.zoomLevel}</span>
               <span className="font-mono text-sky-600 dark:text-sky-400">
                 {Math.round(viewport.zoom * 100)} %
               </span>
@@ -119,7 +121,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
               >
                 <span className="flex items-center gap-1.5">
                   <Maximize2 className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                  Encuadrar todo
+                  {t.bottomBar.fitAll}
                 </span>
                 <kbd className="font-mono text-[10px] text-slate-400">Shift+1</kbd>
               </button>
@@ -134,7 +136,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
               >
                 <span className="flex items-center gap-1.5">
                   <Focus className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-                  Encuadrar selección
+                  {t.bottomBar.fitSelection}
                 </span>
                 <kbd className="font-mono text-[10px] text-slate-400">Shift+2</kbd>
               </button>
@@ -145,7 +147,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
         <button
           type="button"
           onClick={() => handleZoomStep('out')}
-          title="Alejar (Ctrl -)"
+          title={t.bottomBar.zoomOut}
           className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
         >
           <Minus className="h-3.5 w-3.5" />
@@ -153,7 +155,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
         <button
           type="button"
           onClick={() => setZoomMenuOpen((v) => !v)}
-          title="Controles y preajustes de zoom (Ctrl 0 para 100 %)"
+          title={t.bottomBar.zoomPresetsTip}
           className="flex min-w-[58px] items-center justify-center gap-0.5 rounded-lg px-1.5 py-1 font-mono text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
         >
           <span>{Math.round(viewport.zoom * 100)}%</span>
@@ -162,7 +164,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
         <button
           type="button"
           onClick={() => handleZoomStep('in')}
-          title="Acercar (Ctrl +)"
+          title={t.bottomBar.zoomIn}
           className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
         >
           <Plus className="h-3.5 w-3.5" />
@@ -171,7 +173,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
         <button
           type="button"
           onClick={onFitView}
-          title="Encuadrar montaje completo (Shift+1)"
+          title={t.bottomBar.fitAllTip}
           className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
         >
           <Maximize2 className="h-3.5 w-3.5" />
@@ -179,7 +181,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
         <button
           type="button"
           onClick={toggleMinimap}
-          title="Mostrar u ocultar mini-mapa de navegación"
+          title={t.bottomBar.minimapTip}
           className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
             showMinimap
               ? 'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
@@ -195,7 +197,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
         <button
           type="button"
           onClick={toggleMagneticSnap}
-          title="Encastre magnético de esmerilados y puertos (Alt desactiva temporalmente)"
+          title={t.bottomBar.magnetTip}
           className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition ${
             magneticSnap
               ? 'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
@@ -203,13 +205,13 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
           }`}
         >
           <Magnet className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Imán</span>
+          <span className="hidden sm:inline">{t.bottomBar.magnet}</span>
         </button>
 
         <button
           type="button"
           onClick={toggleShowPorts}
-          title="Mostrar u ocultar todos los puertos de conexión"
+          title={t.bottomBar.portsTip}
           className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition ${
             showPorts
               ? 'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
@@ -217,13 +219,13 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
           }`}
         >
           <CircleDot className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Puertos</span>
+          <span className="hidden sm:inline">{t.bottomBar.ports}</span>
         </button>
 
         <button
           type="button"
           onClick={toggleAnimateFlow}
-          title="Activar o pausar animación de flujos"
+          title={t.bottomBar.flowTip}
           className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition ${
             animateFlow
               ? 'bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-300'
@@ -231,13 +233,13 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
           }`}
         >
           <Activity className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Flujo</span>
+          <span className="hidden sm:inline">{t.bottomBar.flow}</span>
         </button>
 
         <button
           type="button"
           onClick={cycleGrid}
-          title={`Cambiar grilla (actual: ${gridStyle})`}
+          title={`${t.bottomBar.gridTipPrefix} ${gridStyle})`}
           className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition ${
             gridStyle !== 'none'
               ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
@@ -246,21 +248,25 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
         >
           <Grid2x2 className="h-3.5 w-3.5" />
           <span className="hidden md:inline">
-            {gridStyle === 'dots' ? 'Puntos' : gridStyle === 'lines' ? 'Cuadrícula' : 'Sin grilla'}
+            {gridStyle === 'dots'
+              ? t.bottomBar.gridDots
+              : gridStyle === 'lines'
+                ? t.bottomBar.gridLines
+                : t.bottomBar.gridNone}
           </span>
         </button>
 
         <button
           type="button"
           onClick={toggleSnapToGrid}
-          title="Ajustar posiciones a la grilla de 20 px"
+          title={t.bottomBar.snapTip}
           className={`flex h-7 items-center rounded-lg px-2 text-[11px] font-medium transition ${
             snapToGrid
               ? 'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
               : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
           }`}
         >
-          Snap
+          {t.bottomBar.snap}
         </button>
 
         {nodeCount > 0 && (
@@ -269,15 +275,11 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onFitView, onFitSelection 
             <button
               type="button"
               onClick={() => {
-                if (
-                  window.confirm(
-                    '¿Limpiar todos los elementos del lienzo? (Podés deshacer con Ctrl+Z)',
-                  )
-                ) {
+                if (window.confirm(t.bottomBar.clearConfirm)) {
                   clearScene();
                 }
               }}
-              title="Limpiar lienzo"
+              title={t.bottomBar.clearTip}
               className="flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-slate-500 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-950/60 dark:hover:text-red-400"
             >
               <Trash2 className="h-3.5 w-3.5" />

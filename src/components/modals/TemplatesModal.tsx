@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { LayoutTemplate, Search, X } from 'lucide-react';
 import { TEMPLATES } from '../../catalog/templates';
+import { useI18n } from '../../i18n';
 import type { TemplateDef } from '../../types/scene';
 
 interface TemplatesModalProps {
@@ -14,21 +15,33 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
   onClose,
   onSelectTemplate,
 }) => {
+  const { t } = useI18n();
   const [filter, setFilter] = useState<'all' | TemplateDef['category']>('all');
   const [diffFilter, setDiffFilter] = useState<'all' | 'simple' | 'media' | 'compleja'>('all');
   const [query, setQuery] = useState('');
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return TEMPLATES.filter((t) => {
-      if (filter !== 'all' && t.category !== filter) return false;
-      if (diffFilter !== 'all' && t.difficulty !== diffFilter) return false;
+    return TEMPLATES.filter((tpl) => {
+      if (filter !== 'all' && tpl.category !== filter) return false;
+      if (diffFilter !== 'all' && tpl.difficulty !== diffFilter) return false;
       if (!q) return true;
-      return `${t.name} ${t.description} ${t.badge ?? ''} ${t.difficulty ?? ''}`.toLowerCase().includes(q);
+      return `${tpl.name} ${tpl.description} ${tpl.badge ?? ''} ${tpl.difficulty ?? ''}`
+        .toLowerCase()
+        .includes(q);
     });
   }, [filter, diffFilter, query]);
 
   if (!open) return null;
+
+  const diffLabel = (d?: 'simple' | 'media' | 'compleja') =>
+    d === 'simple'
+      ? t.templatesModal.simple
+      : d === 'media'
+        ? t.templatesModal.media
+        : d === 'compleja'
+          ? t.templatesModal.compleja
+          : '';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs">
@@ -36,10 +49,10 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
           <div>
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Plantillas de montajes y operaciones unitarias ({TEMPLATES.length})
+              {t.templatesModal.title} ({TEMPLATES.length})
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Partí de un montaje armado y personalizalo libremente en el lienzo.
+              {t.templatesModal.subtitle}
             </p>
           </div>
           <button
@@ -58,19 +71,19 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar arrastre de vapor, biorreactor, ósmosis inversa, Kjeldahl, Schlenk..."
+              placeholder={t.templatesModal.searchPlaceholder}
               className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                { id: 'all', label: `Todas (${TEMPLATES.length})` },
-                { id: 'destilacion', label: 'Destilaciones' },
-                { id: 'laboratorio', label: 'Laboratorio y síntesis' },
-                { id: 'bioprocesos', label: 'Biorreactores' },
-                { id: 'operaciones', label: 'Operaciones unitarias' },
-                { id: 'didactico', label: 'Desafíos didácticos' },
+                { id: 'all', label: `${t.templatesModal.all} (${TEMPLATES.length})` },
+                { id: 'destilacion', label: t.templatesModal.dist },
+                { id: 'laboratorio', label: t.templatesModal.lab },
+                { id: 'bioprocesos', label: t.templatesModal.bio },
+                { id: 'operaciones', label: t.templatesModal.ops },
+                { id: 'didactico', label: t.templatesModal.challenge },
               ] as const
             ).map((f) => (
               <button
@@ -89,14 +102,14 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-              Nivel:
+              {t.templatesModal.levelLabel}
             </span>
             {(
               [
-                { id: 'all', label: 'Todos' },
-                { id: 'simple', label: 'Simple' },
-                { id: 'media', label: 'Media' },
-                { id: 'compleja', label: 'Compleja' },
+                { id: 'all', label: t.templatesModal.levelAll },
+                { id: 'simple', label: t.templatesModal.simple },
+                { id: 'media', label: t.templatesModal.media },
+                { id: 'compleja', label: t.templatesModal.compleja },
               ] as const
             ).map((d) => (
               <button
@@ -141,7 +154,7 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                   <div className="flex shrink-0 items-center gap-1">
                     {tpl.difficulty && (
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                           tpl.difficulty === 'simple'
                             ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
                             : tpl.difficulty === 'media'
@@ -149,7 +162,7 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                               : 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
                         }`}
                       >
-                        {tpl.difficulty}
+                        {diffLabel(tpl.difficulty)}
                       </span>
                     )}
                     {tpl.badge && tpl.badge.toLowerCase() !== tpl.difficulty && (
@@ -174,7 +187,8 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({
                 </p>
               </div>
               <p className="mt-3 text-[11px] font-semibold text-sky-600 dark:text-sky-400">
-                {tpl.scene.nodes.length} equipos · {tpl.scene.connections.length} conexiones →
+                {tpl.scene.nodes.length} {t.templatesModal.equipmentWord} ·{' '}
+                {tpl.scene.connections.length} {t.templatesModal.connectionsWord} →
               </p>
             </button>
           ))}
